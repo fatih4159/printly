@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 from PIL import Image
 
-os.environ.update(ADMIN_PASSWORD="test-only-secret",PRINTER="Test")
+os.environ.update(ADMIN_PIN="0372",PRINTER="Test")
 import app
 
 
@@ -23,7 +23,7 @@ class Flow(unittest.TestCase):
         self.url = "http://10.77.0.1/"
         self.assertEqual(self.a.get("/").status_code,302)
         self.a.get("/login")
-        self.post("/login",password="test-only-secret")
+        self.post("/login",pin="0372")
         self.a.get("/")
         self.post("/new")
         (app.link/"status").write_text("shared")
@@ -358,3 +358,21 @@ class Flow(unittest.TestCase):
         with app.admin.app_context():
             self.assertEqual(app.active()["state"],"released")
         self.assertTrue(app.document(2).exists())
+
+    def test_admin_pin(self):
+        self.a.get("/")
+        self.post("/logout")
+        page=self.a.get("/login")
+        self.assertIn(b'inputmode="numeric"',page.data)
+        self.assertNotIn(b'name="password"',page.data)
+        self.assertEqual(self.post("/login",password="0372").status_code,401)
+        for pin in ["372","03722","abcd","0000"]:
+            self.assertEqual(self.post("/login",pin=pin).status_code,401)
+        self.a=app.admin.test_client()
+        self.a.get("/login")
+        response=self.post("/login",pin="0372")
+        self.assertEqual(response.status_code,429)
+        self.assertGreater(int(response.headers["Retry-After"]),0)
+        with patch("app.now",return_value=app.now()+901):
+            self.assertEqual(self.post("/login",pin="0372").location,"/")
+            self.assertEqual(self.a.get("/").status_code,200)
