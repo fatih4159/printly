@@ -81,3 +81,6 @@ a.order .row span{color:var(--blue);font-size:14px;font-weight:650}
 .capture input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
 .capture:focus-within{outline:3px solid var(--ink)}
 .customer-code{display:block;font:700 44px/1.5 system-ui;font-variant-numeric:tabular-nums;letter-spacing:.18em;color:var(--blue);background:var(--soft);border-radius:14px;padding-left:.18em}
+.completed{background:#d7f5eb;color:#125541}
+.filters{display:grid;grid-template-columns:repeat(4,1fr)}
+@media(max-width:520px){.filters{grid-template-columns:repeat(2,1fr)}}
