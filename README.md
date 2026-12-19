@@ -31,7 +31,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 
 1. Beide Images neu bauen. Das WPA2-WLAN **Printly** bleibt aktiv. Das Passwort entsteht beim ersten Start im jobs-Volume. Der WLAN-QR auf der Übersichtsseite kann am Tresen ausgehängt werden. Ein aktiver Auftrag zur Zeit, bis zu zwölf verbundene Geräte. Nach **Druck starten** den persönlichen Auftragscode nur dem Kunden zeigen.
 2. Mit Printly verbinden und trotz fehlendem Internet verbunden bleiben. Unter http://printly.local den vierstelligen Kundencode vom Tresen eingeben oder den persönlichen QR-Code scannen. Das Kamerafoto wird mit lokal eingebundenem jsQR im Browser gelesen. Alternativ die normale Handykamera zum Öffnen des QR-Links nutzen. Bei Problemen im WLAN-Fenster Safari oder Chrome öffnen. Der Build benötigt Zugriff auf npm, der laufende Betrieb nicht.
-3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach Annahme endet der Auftragszugang. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
+3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach der Bestätigung endet der Auftragszugang. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
 4. Prüfen, dass noch nichts gedruckt wurde. Im Backend bei Bedarf PDF herunterladen, Anzahl wählen, Freigabe markieren und **Drucken** drücken. Die Ansicht bei Bedarf neu laden. CUPS übernimmt A4 und die voreingestellten Druckeroptionen. Ein Beleg bestätigt die Übergabe. Papierausgabe am Gerät kontrollieren.
 5. Bei unklarem Status zuerst die CUPS-Warteschlange und den Drucker prüfen. Nur bei fehlendem Auftrag zurücksetzen und neu freigeben. Löschen in Printly storniert keine CUPS-Jobs.
 
@@ -41,7 +41,7 @@ Die Web-App läuft ohne zusätzliche Rechte. Der Funkcontainer nutzt Host-Netzwe
 
 Die Verwaltung nutzt HTTP im internen LAN. Keine Portweiterleitung ins Internet einrichten. Für ein gemeinsam genutztes LAN HTTPS per Reverse Proxy ergänzen und direkten Zugriff einschränken. Auch der lokale Upload nutzt HTTP innerhalb des geschützten WLANs. Wer den QR-Code kennt, kann den freien Upload belegen. Den Code jeweils nur dem Kunden zeigen. Die Admin-PIN ist für Portainer-Administratoren als Umgebungsvariable sichtbar.
 
-Printly entfernt die eigene PDF nach erfolgreicher Übergabe, bei manueller Löschung oder nach spätestens ca. 24 Stunden ab Anlage bei laufendem Betrieb. CUPS-Aufbewahrung, Downloads, Logs und Backups separat verwalten. Die PDF-Prüfung ist kein Virenscanner. Unbekannte Dokumente nur mit aktualisierter Software öffnen. Nach einem Neustart erneut anmelden.
+Printly entfernt die eigene PDF bei manueller Löschung oder nach spätestens ca. 24 Stunden ab Anlage bei laufendem Betrieb. CUPS-Aufbewahrung, Downloads, Logs und Backups separat verwalten. Die PDF-Prüfung ist kein Virenscanner. Unbekannte Dokumente nur mit aktualisierter Software öffnen. Nach einem Neustart erneut anmelden.
 
 ## Entwicklung
 
@@ -79,7 +79,7 @@ Im Adminbereich unter **Preise** die Eurobeträge für die erste und jede weiter
 Die Preisvorschau zeigt sofort die Beträge für 1, 2, 3, 5 und 10 Seiten. Auf der Auftragsseite stehen die erste Seite, Anzahl und Einzelpreis der Folgeseiten, deren Zwischensumme und der Gesamtbetrag. Bei älteren Freigaben ohne gespeicherte Einzelpreise erscheint nur der damals gespeicherte Gesamtbetrag.
 
 
-Die Übersicht enthält alle noch vorhandenen Aufträge der letzten 24 Stunden, einschließlich abgelaufener und an CUPS übergebener Aufträge. Ein Klick auf einen Auftrag öffnet eine eigene Seite mit Dokumenten, Seitenzahlen, Preisübersicht und den passenden Aktionen. Vorherige Aufträge haben keine gespeicherten Originalnamen. Neue Uploads werden in Auswahlreihenfolge in einem PDF zusammengefasst. Druckpreis und Ausrichtung werden bei der Übergabe gespeichert, der Scanpreis bei Freigabe. Die Preise sind Kalkulationswerte, keine Zahlungsbestätigungen. Originalnamen verschwinden mit dem Auftrag. Das Druck-PDF wird weiterhin direkt nach erfolgreicher Übergabe entfernt.
+Die Übersicht enthält alle noch vorhandenen Aufträge der letzten 24 Stunden, einschließlich abgelaufener und an CUPS übergebener Aufträge. Ein Klick auf einen Auftrag öffnet eine eigene Seite mit Dokumenten, Seitenzahlen, Preisübersicht und den passenden Aktionen. Vorherige Aufträge haben keine gespeicherten Originalnamen. Neue Uploads werden in Auswahlreihenfolge in einem PDF zusammengefasst. Druckpreis und Ausrichtung werden bei der Übergabe gespeichert, der Scanpreis bei Freigabe. Die Preise sind Kalkulationswerte, keine Zahlungsbestätigungen. Originalnamen verschwinden mit dem Auftrag. Das Druck-PDF bleibt für Nachdrucke bis zur Auftragslöschung verfügbar.
 
 Hochformat und Querformat werden als CUPS-Option orientation-requested=3 bzw. 4 mit fit-to-page übergeben. Mit dem verwendeten Treiber beide Varianten testen.
 
@@ -114,3 +114,9 @@ Nach fünf Fehlversuchen innerhalb von 15 Minuten ist die Anmeldung für alle Ge
 Bei einem neuen Druckauftrag oder der Auswahl eines Scankunden erzeugt Printly automatisch vier Ziffern. Den Code auf der Admin-Auftragsseite nur dem jeweiligen Kunden zeigen. Das gemeinsame WLAN kennt die Zuordnung zum Auftrag noch nicht. Nach dem Verbinden gibt der Kunde den Code auf http://printly.local ein. Alternativ funktioniert der persönliche QR-Code.
 
 Nach fünf Fehlversuchen ist die Zahleneingabe für diesen Auftrag gesperrt. Auf der Auftragsseite unter **Zugang erneuern** einen neuen Code erzeugen. Das beendet auch alle bisherigen Kundensitzungen dieses Auftrags und ersetzt seinen QR-Code. Die Laufzeit verlängert sich dadurch nicht. Die vierstellige Admin-PIN sowie die separate sechsstellige PIN zum Herunterladen freigegebener Scans bleiben unabhängig.
+
+## Kundenbestätigung und Nachdruck
+
+Über **Dateien hinzufügen** können Kunden mehrere Uploads nacheinander durchführen. Dateinamen und Seitenzahlen erscheinen vor der Bestätigung. Einzelne Dateien können entfernt werden. Die Grenzen von 10 Dateien, 20 MB Upload und 100 Seiten gelten für die gesamte Liste. Erst **Druckauftrag bestätigen** übergibt die Liste an die Verwaltung zur Druckfreigabe. Unbestätigte Uploads werden bei Ablauf, Löschung oder Erneuerung des Zugangscodes verworfen.
+
+Nach der Übergabe an CUPS oder USB unter **Aufträge → Auftrag öffnen → Nachdruck** die gewünschten Dokumente markieren. **Erneut drucken** erstellt einen separaten Auftrag mit den aktuellen Preisen und eigener Druckfreigabe. Das Original bleibt unverändert. Jede Druckkopie wird unabhängig aufbewahrt. Alle Kopien bei Bedarf einzeln löschen. Die automatische Löschung erfolgt rund 24 Stunden nach Anlage des jeweiligen Auftrags. Vor dem Update bereits gelöschte PDFs stehen nicht für einen Nachdruck zur Verfügung.
