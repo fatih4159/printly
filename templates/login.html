@@ -1,5 +1,9 @@
 {% extends "base.html" %}{% block body %}
 <section><small>Verwaltung</small><h1>Anmelden</h1>
-<form method="post">{{csrf()}}<label>Admin-Passwort<input type="password" name="password" autocomplete="current-password" required></label>
-{% if error %}<p role="alert">{{error}}</p>{% endif %}<button>Anmelden →</button></form></section>
+<form method="post">{{csrf()}}
+<label>Vierstellige Admin-PIN
+<input type="password" name="pin" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" autofocus required>
+</label>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+<button>Anmelden →</button></form></section>
 {% endblock %}
