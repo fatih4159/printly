@@ -51,7 +51,7 @@ class Flow(unittest.TestCase):
 
     def confirm(self,url):
         revision = re.search(rb'name="revision" value="([^"]+)"',self.g.get(url).data)[1].decode()
-        return self.g.post(url,data=dict(token=self.token,action="confirm",revision=revision))
+        return self.g.post(url,data=dict(token=self.token,action="confirm",revision=revision,ack="v1"))
 
     def test_flow(self):
         self.assertTrue(self.a.get("/qr/1").data.startswith(b"\x89PNG"))
@@ -87,7 +87,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.g.post(self.url,data=dict(token=self.token,file=(io.BytesIO(b"bad"),"x.pdf"))).status_code,400)
         self.assertEqual(self.g.get("http://captive.apple.com/hotspot-detect.html").location,"http://printly.local/")
 
-    def setup_scan(self):
+    def setup_scan(self,confirm=True):
         self.post("/delete/1")
         for customer in ["A12", "B22"]:
             self.post("/scans",customer=customer)
@@ -98,6 +98,8 @@ class Flow(unittest.TestCase):
         with app.admin.app_context():
             self.scan = app.active()
         self.assertEqual(self.g.post(self.url+"join",data={"code":self.scan["token"]}).status_code,303)
+        if confirm:
+            self.assertEqual(self.g.post(self.url+"confirm-scan",data=dict(generation=self.scan["token"],ack="v1")).status_code,303)
         self.fields = dict(generation=self.scan["token"],pages=0)
         self.download = self.url+"download/2"
 
@@ -340,7 +342,7 @@ class Flow(unittest.TestCase):
         f=io.BytesIO()
         Image.new("RGB",(200,300)).save(f,"PNG")
         with patch("app.subprocess.run") as lp:
-            result=self.post("/direct",file=[(io.BytesIO(f.getvalue()),name) for name in ("A.png","B.png")])
+            result=self.post("/direct",ack="v1",file=[(io.BytesIO(f.getvalue()),name) for name in ("A.png","B.png")])
             self.assertEqual(result.location,"/orders/2")
             self.assertEqual(app.normalize(app.document(2).read_bytes())[1],2)
             self.assertIn(b"B.png",self.a.get(result.location).data)
@@ -485,3 +487,35 @@ class Flow(unittest.TestCase):
         self.assertTrue(app.document(2).exists())
         self.post("/delete/2")
         self.assertFalse(app.document(2).exists())
+
+    def test_notice_required_print(self):
+        self.stage("print.png")
+        page=self.g.get(self.url).data
+        self.assertIn(b"Haftungsausschluss",page)
+        self.assertIn(b"24 Stunden",page)
+        revision=re.search(rb'name="revision" value="([^"]+)"',page)[1].decode()
+        self.assertEqual(self.g.post(self.url,data=dict(token=self.token,action="confirm",revision=revision)).status_code,400)
+        with app.admin.app_context():
+            self.assertFalse(app.acknowledged(1))
+            self.assertEqual(app.active()["state"],"open")
+        self.assertEqual(self.confirm(self.url).status_code,200)
+        with app.admin.app_context():
+            self.assertTrue(app.acknowledged(1))
+        self.post("/delete/1")
+        with app.admin.app_context():
+            self.assertFalse(app.acknowledged(1))
+        self.assertEqual(self.post("/direct").status_code,400)
+
+    def test_notice_required_scan(self):
+        self.setup_scan(confirm=False)
+        page=self.g.get(self.url).data
+        self.assertIn(b"Scanauftrag best",page)
+        self.assertIn(b"24 Stunden",page)
+        self.assertEqual(self.g.post(self.url+"confirm-scan",data=self.fields).status_code,400)
+        with patch("app.read_scanner") as device:
+            self.assertEqual(self.post("/scans/2/append",source="device",**self.fields).status_code,403)
+            device.assert_not_called()
+        self.assertEqual(self.post("/confirm-scan",ack="v1",**self.fields).status_code,303)
+        self.add_page()
+        with app.admin.app_context():
+            self.assertEqual(app.db().execute("SELECT channel FROM acknowledgements WHERE job=2").fetchone()[0],"counter")
