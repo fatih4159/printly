@@ -35,6 +35,8 @@ services:
     environment:
       WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
       COUNTRY: ${COUNTRY:-DE}
+      ADMIN_INTERFACE: ${ADMIN_INTERFACE:-eth0}
+      ADMIN_IP: ${ADMIN_IP:-auto}
     volumes:
       - control:/link
       - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
