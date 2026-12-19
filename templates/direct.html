@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block body %}
+<a href="/">← Alle Aufträge</a>
+<h1>Direktdruck</h1>
+{% for message in get_flashed_messages() %}<section role="alert">{{message}}</section>{% endfor %}
+<section>
+<small>Druckziel · {{printer}}</small>
+<h2>Vom eigenen Gerät</h2>
+<form method="post" enctype="multipart/form-data">{{csrf()}}
+<label>Dateien auswählen<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" multiple required></label>
+<p>Bis zu 10 PDF-, JPG- oder PNG-Dateien mit insgesamt höchstens 20 MB und 100 Seiten.</p>
+<button>Weiter zu den Druckoptionen →</button>
+</form>
+<p>Im nächsten Schritt prüfst du Seiten, Preis und Ausrichtung und gibst den Druck frei.</p>
+<a href="/devices">Drucker wechseln</a>
+</section>
+{% endblock %}
