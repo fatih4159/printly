@@ -31,7 +31,7 @@
 <form method="post" action="/scans">{{csrf()}}<label>Kunde oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
 <button class="sub">＋ Scan anlegen</button></form>
 <a href="/devices">Geräte auswählen →</a></section>
-{% if rates.print_next==none %}<p><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>{% endif %}
+<p data-missing {% if rates.print_next!=none %}hidden{% endif %}><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>
 </aside>
 <div class="queue">
 {% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
@@ -40,7 +40,7 @@
 {% for j in jobs %}
 <details class="order" data-kind="{{j.kind}}" {% if j.state=='review' and loop.first %}open{% endif %}>
 <summary><div class="row"><small>#{{j.id}} · {{'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
-<div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b><strong>{{j.amount|euro}}</strong></div>
+<div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b><strong {% if j.pages and j.state in ["scan","waiting"] %}data-scan-pages="{{j.pages}}"{% endif %}>{{j.amount|euro}}</strong></div>
 <small>{{j.pages or 0}} Seiten{% if j.copies %} × {{j.copies}} Ex. · {{'Querformat' if j.orientation=='landscape' else 'Hochformat' if j.orientation else 'PDF'}}{% endif %} · {{j.files|length if j.files else '–' if j.pages else 0}} Dateien {% if j.size %}· {{(j.size/1048576)|round(2)}} MB{% endif %} ⌄</small></summary>
 <div class="body">
 {% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
@@ -51,8 +51,11 @@
 <input type="hidden" name="target" value="{{target}}"><p>Druckziel · {{printer}}</p><fieldset><legend>Ausrichtung · A4</legend><div class="pair">
 <label><input type="radio" name="orientation" value="portrait" checked> Hochformat</label>
 <label><input type="radio" name="orientation" value="landscape"> Querformat</label></div></fieldset>
-<label>Exemplare<input type="number" name="copies" min="1" max="20" value="1" required></label>
-<output>{{j.amount|euro}}</output>
+<label>Exemplare<input type="number" name="copies" required min="1" max="20" value="1"></label>
+<input type="hidden" name="tariff" value="{{rates.print_first}}:{{rates.print_next if rates.print_next!=none else ''}}">
+<output aria-live="polite">{{j.amount|euro}}</output>
+<small data-breakdown></small>
+<p role="status" data-change hidden>Preise aktualisiert. Bitte den Betrag erneut prüfen.</p>
 <label><input type="checkbox" name="approve" value="yes" required> Druck freigeben</label>
 <button>Drucken</button></form>
 {% elif j.state=="waiting" %}
