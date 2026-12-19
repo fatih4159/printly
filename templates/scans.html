@@ -8,6 +8,7 @@
 {% if job.pages %}<a href="/file/{{job.id}}">PDF prüfen ↗</a>{% endif %}
 {% if job.state == "scan" %}
 <form method="post" action="/scans/{{job.id}}/append">{{fields()}}
+<small>Scanner · {{scanner}}</small><input type="hidden" name="scanner" value="{{scanner}}">
 <button name="source" value="device">＋ Seite für {{job.customer}} scannen</button></form>
 <details><summary>Mit Handykamera scannen</summary>
 <form method="post" enctype="multipart/form-data" action="/scans/{{job.id}}/append">{{fields()}}
