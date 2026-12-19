@@ -97,3 +97,8 @@ Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öf
 - Die optionalen Variablen PRINTER_GID (Vorgabe 7) und SCANNER_GID (Vorgabe 46) stehen für die numerischen Gruppen mit Zugriff auf die jeweiligen USB-Geräte. Bei Problemen die Rechte am Host prüfen. USB-Geräte werden über /dev/bus/usb eingebunden.
 - Nach dem Speichern einen einseitigen Testdruck und einen Testscan durchführen. Bei unklarem Druckstatus die Ausgabe am Gerät und bei Warteschlangendruck zusätzlich CUPS kontrollieren, bevor erneut freigegeben wird.
 
+## Direktdruck im Adminbereich
+
+Unter **Aufträge → Direktdruck → Dateien drucken** bis zu zehn PDF-, JPG- oder PNG-Dateien auswählen (zusammen 20 MB, 100 Seiten). Auf der folgenden Auftragsseite das PDF prüfen, Ausrichtung und Exemplare wählen und den Druck freigeben. Ein laufender Kundenauftrag bleibt aktiv. Für den Direktdruck ist kein Kunden-WLAN oder QR-Code erforderlich.
+
+Unter **Scan drucken** in einem Scanauftrag entsteht eine eigenständige Druckkopie. Bei bereits freigegebenen, aufgeteilten Scans lässt sich auch eine einzelne Teil-PDF auswählen. Die Kopie hat eine eigene Druckabrechnung und bleibt unabhängig von der Scanfreigabe. Nicht benötigte Kopien separat löschen.
