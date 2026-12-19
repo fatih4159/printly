@@ -124,3 +124,13 @@ Nach der Übergabe an CUPS oder USB unter **Aufträge → Auftrag öffnen → Na
 ## Auftrag abschließen
 
 **Auftrag abschließen** behält die Dokumente und beendet bei Scans den Kundenzugang. Unter **Aufträge → Abgeschlossen** lassen sich die PDFs bis zur angezeigten Löschfrist prüfen und erneut drucken. Der Abschluss verlängert die Aufbewahrung von rund 24 Stunden ab Anlage nicht. Der Nachdruck erhält einen eigenen Auftrag. Bei einem noch nicht gedruckten Dokument erstellt **Ohne Druck abschließen** keinen Druckauftrag beim Gerät. **Auftrag löschen → Endgültig löschen** entfernt den gewählten Auftrag sofort.
+
+## Auftragsbestätigung und Löschung
+
+Kunden sehen die Hinweise zur Datenverarbeitung und Haftung vor dem Upload und bestätigen sie mit der endgültigen Dateiliste. Ein Scan erfordert vor der ersten Seite die Bestätigung in der Kundenansicht oder die Erfassung der tatsächlich erfolgten Bestätigung am Tresen. Der Direktdruck zeigt den Hinweis vor der Übernahme. Printly speichert Textversion, Zeitpunkt und Bestätigungsweg beim Auftrag und entfernt den Eintrag mit dem Auftrag.
+
+Die Kurzinfo ersetzt keine vollständige Datenschutzinformation. Vor dem Einsatz Angaben zum Verantwortlichen, Kontakt, Rechtsgrundlage, Empfängern, Aufbewahrung, Betroffenenrechten und Beschwerdemöglichkeit am Einsatzort prüfen und bereitstellen. Aufbewahrung für Nachdrucke sowie Löschung in CUPS, Drucker und Backups gesondert prüfen. Die Anzeige nennt den geplanten Löschzeitpunkt ab Anlage des Auftrags. Die Bereinigung erfolgt im laufenden Betrieb ungefähr einmal pro Minute und beim Neustart. Laufende Druckübergaben sind ausgenommen.
+
+## Admin im LAN
+
+Beide Container aus Git neu bauen. Der Funkcontainer nutzt dieselbe ADMIN_IP und dasselbe ADMIN_INTERFACE wie der Webcontainer. Bei privater LAN-Adresse veröffentlicht er printly.local per mDNS auf der LAN-Schnittstelle. Im selben LAN http://printly.local:8787/login öffnen. Wenn TCP-Port 80 auf der LAN-IP frei ist, leitet http://printly.local direkt zum Login weiter. Andernfalls bleibt der vorhandene Dienst unangetastet. Bei mDNS-Problemen die LAN-IP mit Port 8787 verwenden. Kein mDNS-Relay zwischen Kunden- und Verwaltungsnetz aktivieren. Im Kunden-WLAN bleibt http://printly.local dem Kundenportal zugeordnet.
