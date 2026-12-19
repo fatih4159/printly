@@ -49,6 +49,9 @@ def db():
             id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
         g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS acknowledgements(
+            job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            version TEXT, confirmed INTEGER, channel TEXT)""")
         g.db.execute("""CREATE TABLE IF NOT EXISTS drafts(
             id INTEGER PRIMARY KEY AUTOINCREMENT, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
             name TEXT, pages INTEGER, size INTEGER, pdf BLOB)""")
@@ -83,6 +86,20 @@ def close(_):
 
 def now():
     return int(time.time())
+
+
+@guest.template_filter("deletion_time")
+@admin.template_filter("deletion_time")
+def deletion_time(created):
+    return datetime.fromtimestamp(created+86400,ZoneInfo("Europe/Berlin")).strftime("%d.%m.%Y um %H:%M Uhr")
+
+
+def acknowledge(c,i,channel):
+    c.execute("INSERT OR IGNORE INTO acknowledgements VALUES(?,?,?,?)",(i,"v1",now(),channel))
+
+
+def acknowledged(i):
+    return bool(db().execute("SELECT 1 FROM acknowledgements WHERE job=? AND version='v1'",(i,)).fetchone())
 
 
 def active():
@@ -283,7 +300,7 @@ def home(order_id=None):
     target, scanner = equipment()
     if order_id is not None and not jobs:
         abort(404)
-    return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,retained=bool(args and document(order_id).is_file()),
+    return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,accepted=acknowledged(order_id) if args else False,retained=bool(args and document(order_id).is_file()),
                            j=jobs[0] if args else None, groups=groups(order_id,jobs[0]["pages"]) if args and jobs[0]["customer"] else [], job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
@@ -474,9 +491,29 @@ def portal(path=""):
         return redirect("/")
     if not g.portal_job:
         return render_template("join.html")
+    if g.portal_job["state"] != "open" and not acknowledged(g.portal_job["id"]):
+        return render_template("scan_confirm.html",job=g.portal_job)
     if g.portal_job["state"] != "open":
         return render_template("receive.html", job=g.portal_job, groups=groups(g.portal_job["id"],g.portal_job["pages"]))
     return upload_view(g.portal_job)
+
+
+@guest.post("/confirm-scan")
+@admin.post("/confirm-scan")
+def confirm_scan():
+    from flask import current_app
+    counter = current_app._get_current_object() is admin
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        job = active()
+        if (not job or job["state"] not in ("scan","released")
+                or request.form.get("generation")!=job["token"]
+                or (not counter and not g.portal_job)):
+            abort(403)
+        if request.form.get("ack")!="v1":
+            abort(400)
+        acknowledge(c,job["id"],"counter" if counter else "customer")
+    return redirect(f"/orders/{job['id']}" if counter else "/",303)
 
 
 def normalize(data):
@@ -536,11 +573,13 @@ def store_document(c, i, pdf, entries):
     document(i).write_bytes(pdf)
 
 
-def create_direct(pdf, entries):
+def create_direct(pdf, entries, counter=False):
     with db() as c:
         i = c.execute("INSERT INTO jobs(created,state,pages,size) VALUES(?,'review',?,?)",
                       (now(),sum(n for _,n in entries),len(pdf))).lastrowid
         store_document(c,i,pdf,entries)
+        if counter:
+            acknowledge(c,i,"counter")
     return redirect(f"/orders/{i}",code=303)
 
 
@@ -553,12 +592,15 @@ def too_large(_):
 @admin.route("/direct",methods=["GET","POST"])
 def direct():
     if request.method=="POST":
+        if request.form.get("ack")!="v1":
+            flash("Bitte die Hinweise zur Datenverarbeitung bestätigen.")
+            return render_template("direct.html",printer=target_label(equipment()[0])),400
         try:
             pdf, entries = print_files(request.files.getlist("file"))
         except ValueError as exc:
             flash(str(exc))
         else:
-            return create_direct(pdf,entries)
+            return create_direct(pdf,entries,counter=True)
     return render_template("direct.html",printer=target_label(equipment()[0]))
 
 
@@ -641,6 +683,8 @@ def upload():
             abort(400)
         if request.form.get("revision")!=version(rows):
             return upload_view(job,"Die Liste hat sich geändert. Bitte nochmals prüfen.",409)
+        if request.form.get("ack")!="v1":
+            return upload_view(job,"Bitte die Hinweise zur Datenverarbeitung, Löschung und Haftung bestätigen.",400)
         entries = [(r["name"],r["pages"]) for r in rows]
         try:
             writer = PdfWriter()
@@ -657,6 +701,7 @@ def upload():
         c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
                      WHERE id=?""",(sum(n for _,n in entries),len(pdf),i))
         store_document(c,i,pdf,entries)
+        acknowledge(c,i,"customer")
         c.execute("DELETE FROM drafts WHERE job=?",(i,))
     sync()
     return render_template("upload.html",done=True,job=job)
@@ -734,6 +779,8 @@ def manage_scan(i, action):
             c.execute("UPDATE jobs SET state='waiting',key=NULL,token=NULL WHERE id=?", (i,))
             c.execute("UPDATE scans SET pin=NULL WHERE id=?", (i,))
         elif action == "release" and job["state"] == "scan" and job["pages"] and request.form.get("approve") == "yes":
+            if not acknowledged(i):
+                abort(403)
             tariff = rates()
             if "scan_rate" in request.form and request.form["scan_rate"] != f"{tariff['scan_first']}:{tariff['scan_next']}":
                 flash("Scanpreise geändert. Bitte den Betrag erneut prüfen.")
@@ -809,6 +856,8 @@ def devices():
 @admin.post("/scans/<int:i>/append")
 def append_scan(i):
     job = current_scan(i)
+    if not acknowledged(i):
+        abort(403)
     if job["state"] != "scan":
         abort(409)
     source = request.form.get("source")
@@ -880,7 +929,7 @@ def download(i):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         job = active()
-        if (not job or not g.portal_job or job["id"] != i or job["state"] != "released"
+        if (not job or not g.portal_job or job["id"] != i or job["state"] != "released" or not acknowledged(i)
                 or job["token"] != g.portal_job["token"] or job["attempts"] >= 5):
             abort(403)
         if not secrets.compare_digest(job["pin"].encode(),request.form.get("pin","").encode()):
