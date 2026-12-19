@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block head %}<script defer src="/static/jsqr/dist/jsQR.js"></script><script defer src="/static/join.js"></script>{% endblock %}
+{% block body %}
+<section><small>Flößer Lädle · Kunden-WLAN</small>
+<h1>Auftrag öffnen</h1>
+<p>Fotografiere den Auftragscode am Tresen. Der ganze QR-Code muss im Bild sein.</p>
+<label class="capture">Auftrag scannen<input type="file" id="photo" accept="image/*" capture="environment"></label>
+<small>Das Foto wird nur auf deinem Gerät gelesen.</small>
+<p role="status" id="result">{{error or ''}}</p>
+<details {% if error %}open{% endif %}><summary>Code von Hand eingeben</summary>
+<form method="post" action="/join"><label>Auftragscode<input name="code" autocomplete="off" autocapitalize="off" required></label><button>Auftrag öffnen</button></form></details>
+<p>Keine Kamera verfügbar? Öffne http://printly.local in Safari oder Chrome.</p></section>
+{% endblock %}

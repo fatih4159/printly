@@ -10,9 +10,13 @@
 <div class="layout detail"><div>
 {% if job and j.id==job.id %}
 <section class="center" {% if not ready or job.state=="open" %}data-refresh{% endif %}><small>#{{job.id}} · noch {{(left+59)//60}} Min.</small>
-{% if ready %}<h2>Mit WLAN verbinden</h2><img src="/qr/{{job.id}}" alt="WLAN QR-Code">
-<b>Printly-{{job.id}}</b><p>QR-Code scannen und im WLAN bleiben. Im Browser öffnen</p>
-<strong>http://printly.local</strong><details><summary>Verbindungshilfe</summary>Ohne Internet verbunden bleiben. Alternativ http://10.77.0.1 öffnen.</details>
+{% if ready %}
+<details><summary>1 · Mit WLAN Printly verbinden</summary>
+<img src="/wifi.png" alt="WLAN-Zugang"><p>Ohne Internet verbunden bleiben. Im Browser http://printly.local öffnen.</p></details>
+<h2>2 · Auftrag #{{job.id}} scannen</h2>
+<img src="/qr/{{job.id}}" alt="Auftragscode für Auftrag {{job.id}}">
+<p>In der Kundenansicht „Auftrag scannen“ wählen.</p>
+<details><summary>Code zum Eintippen</summary><strong>{{job.token[:16]}}</strong></details>
 {% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
 {% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
 {% endif %}
@@ -48,3 +52,4 @@
 {% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
 </section>{% endif %}
 </div></div>{% endblock %}
+

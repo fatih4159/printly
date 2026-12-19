@@ -19,12 +19,27 @@
 <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required><button>Zum Scan hinzufügen</button></form></details>
 {% if job.pages %}
 <form method="post" action="/scans/{{job.id}}/release">{{fields()}}
+<h2>PDFs zusammenstellen</h2>
+{% if job.pages>1 %}
+<div class="pair"><button type="button" class="sub" data-mode="merge">Eine PDF</button>
+<button type="button" class="sub" data-mode="split">Seiten einzeln</button></div>
+<p>Gleiche PDF-Nummern fassen Seiten zusammen. Die Reihenfolge bleibt erhalten.</p>
+{% endif %}
+<div class="parts">
+{% for n in range(1,job.pages+1) %}
+<label>Seite {{n}}<select name="bundle">
+{% for group in range(1,job.pages+1) %}<option value="{{group}}" {% if group<=groups|length and n in groups[group-1] %}selected{% endif %}>PDF {{group}}</option>{% endfor %}
+</select></label>
+{% endfor %}</div>
+<p class="plan" aria-live="polite"></p>
 <input type="hidden" name="scan_rate" value="{{rates.scan_first}}:{{rates.scan_next}}">
-<label><input name="approve" type="checkbox" value="yes" required> PDF für {{job.customer}} (#{{job.id}}) geprüft</label>
+<label><input name="approve" type="checkbox" value="yes" required> Seiten und Aufteilung für {{job.customer}} (#{{job.id}}) geprüft</label>
 <button>Download freigeben</button></form>
 {% endif %}
 {% else %}
 <h2>Download freigegeben</h2>
+{% for pages in groups %}<p>PDF {{loop.index}} · Seiten {{pages|join(', ')}}</p>{% endfor %}
+<small>Zum Bearbeiten die Freigabe zurückziehen.</small>
 {% if job.attempts >= 5 %}<p role="alert">PIN gesperrt. Pausieren und erneut auswählen.</p>
 {% else %}<details><summary>PIN für {{job.customer}} anzeigen</summary><strong>{{job.pin}}</strong></details>{% endif %}
 <form method="post" action="/scans/{{job.id}}/revoke">{{fields()}}<button>Freigabe zurückziehen</button></form>
@@ -33,3 +48,4 @@
 <details><summary>Auftrag abschließen</summary>{{remove(job.id,"Scan und Kundendaten löschen")}}</details>
 </section>
 {% endif %}
+

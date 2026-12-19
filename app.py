@@ -1,4 +1,5 @@
 import os
+import zipfile
 import hardware
 import re
 from decimal import Decimal
@@ -59,6 +60,8 @@ def db():
         g.db.execute("""CREATE TABLE IF NOT EXISTS totals(
             job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             copies INTEGER, orientation TEXT, amount INTEGER)""")
+        g.db.execute("CREATE TABLE IF NOT EXISTS bundles(job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, plan TEXT)")
+        g.db.execute("CREATE TABLE IF NOT EXISTS hotspot(id INTEGER PRIMARY KEY, key TEXT)")
         g.db.execute("CREATE TABLE IF NOT EXISTS failures(ts INTEGER)")
     return g.db
 
@@ -83,14 +86,15 @@ def active():
         ORDER BY j.id DESC LIMIT 1""",(now()-600,now()-900,now()-86400)).fetchone()
 
 
-def radio_id(job):
-    return str(job["id"]) if job["state"] == "open" else f"{job['id']}-{job['token'][:12]}"
+def wifi_key():
+    with db() as c:
+        c.execute("INSERT OR IGNORE INTO hotspot VALUES(1,?)", (secrets.token_hex(10),))
+        return c.execute("SELECT key FROM hotspot WHERE id=1").fetchone()[0]
 
 
 def sync():
-    job = active()
-    payload = dict(id=job["id"], status=radio_id(job), key=job["key"], until=job["deadline"]) if job else {}
-    tmp = link / "next"
+    payload = dict(id=0, status="shared", key=wifi_key())
+    tmp = link / f"next-{os.getpid()}"
     tmp.write_text(json.dumps(payload))
     tmp.replace(link / "desired")
 
@@ -212,7 +216,7 @@ def save_prices():
 def home(order_id=None):
     job = active()
     status = (link / "status").read_text() if (link / "status").exists() else ""
-    ready = job and status == radio_id(job) and time.time()-(link/"status").stat().st_mtime < 6
+    ready = status == "shared" and time.time()-(link/"status").stat().st_mtime < 6
     tariff = rates()
     entries = {}
     args = () if order_id is None else (order_id,)
@@ -236,7 +240,7 @@ def home(order_id=None):
     if order_id is not None and not jobs:
         abort(404)
     return render_template("order.html" if args else "home.html", jobs=jobs,
-                           j=jobs[0] if args else None, job=job, ready=ready, printer=target_label(target),target=target,
+                           j=jobs[0] if args else None, groups=groups(order_id,jobs[0]["pages"]) if args and jobs[0]["customer"] else [], job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
                            prices=not args and request.args.get("view")=="prices")
@@ -260,7 +264,15 @@ def qr(i):
     if not job or job["id"] != i:
         abort(404)
     buf = io.BytesIO()
-    qrcode.make(f"WIFI:T:WPA;S:Printly-{i};P:{job['key']};;").save(buf, format="PNG")
+    qrcode.make(f"http://printly.local/#order={job['token']}").save(buf, format="PNG")
+    buf.seek(0)
+    return send_file(buf, mimetype="image/png")
+
+
+@admin.get("/wifi.png")
+def wifi():
+    buf = io.BytesIO()
+    qrcode.make(f"WIFI:T:WPA;S:Printly;P:{wifi_key()};;").save(buf, format="PNG")
     buf.seek(0)
     return send_file(buf, mimetype="image/png")
 
@@ -341,8 +353,9 @@ def reset(i):
 @guest.before_request
 def network():
     job = active()
-    g.portal_job = job
-    if job and (not (link/"status").exists() or (link/"status").read_text() != radio_id(job) or time.time()-(link/"status").stat().st_mtime > 6):
+    cookie = request.cookies.get("printly_order","")
+    g.portal_job = job if job and secrets.compare_digest(cookie.encode(), job["token"].encode()) else None
+    if job and (not (link/"status").exists() or (link/"status").read_text() != "shared" or time.time()-(link/"status").stat().st_mtime > 6):
         abort(503)
     if ip_address(request.remote_addr) not in ip_network("10.77.0.0/24"):
         abort(403)
@@ -352,13 +365,35 @@ def network():
         return redirect("http://printly.local/")
 
 
+@guest.post("/join")
+def join():
+    job = active()
+    code = request.form.get("code","").strip().lower()
+    if not job or not any(secrets.compare_digest(candidate.encode(),code.encode())
+                          for candidate in (job["token"],job["token"][:16])):
+        return render_template("join.html",error="Code ungültig oder abgelaufen. Bitte erneut scannen."),403
+    response = redirect("/",303)
+    response.set_cookie("printly_order",job["token"],httponly=True,samesite="Strict",
+                        max_age=max(1, job["deadline"]-now()))
+    return response
+
+
+@guest.get("/leave")
+def leave():
+    response = redirect("/")
+    response.delete_cookie("printly_order")
+    return response
+
+
 @guest.get("/")
 @guest.get("/<path:path>")
 def portal(path=""):
     if path:
         return redirect("/")
-    if g.portal_job and g.portal_job["state"] != "open":
-        return render_template("receive.html", job=g.portal_job)
+    if not g.portal_job:
+        return render_template("join.html")
+    if g.portal_job["state"] != "open":
+        return render_template("receive.html", job=g.portal_job, groups=groups(g.portal_job["id"],g.portal_job["pages"]))
     return render_template("upload.html", job=g.portal_job)
 
 
@@ -382,9 +417,9 @@ def normalize(data):
 
 @guest.errorhandler(413)
 def large(_):
-    if g.portal_job and g.portal_job["state"] != "open":
-        abort(400)
-    return render_template("upload.html", job=active(), error="Die Datei ist größer als 20 MB."), 413
+    if not g.portal_job or g.portal_job["state"] != "open":
+        return "Datei zu groß.",413
+    return render_template("upload.html", job=g.portal_job, error="Die Datei ist größer als 20 MB."), 413
 
 
 @guest.post("/")
@@ -472,6 +507,10 @@ def manage_scan(i, action):
             if "scan_rate" in request.form and request.form["scan_rate"] != f"{tariff['scan_first']}:{tariff['scan_next']}":
                 flash("Scanpreise geändert. Bitte den Betrag erneut prüfen.")
                 return redirect(f"/orders/{i}")
+            labels = request.form.getlist("bundle") or ["1"] * job["pages"]
+            if len(labels) != job["pages"] or any(x not in {str(n+1) for n in range(job["pages"])} for x in labels):
+                abort(400)
+            c.execute("INSERT OR REPLACE INTO bundles VALUES(?,?)",(i,json.dumps(labels)))
             snapshot(c, i, "scan", 1, None)
             c.execute("UPDATE jobs SET state='released' WHERE id=?", (i,))
         elif action == "revoke" and job["state"] == "released":
@@ -586,6 +625,25 @@ def append_scan(i):
     return redirect(f"/orders/{i}")
 
 
+def groups(i, pages):
+    row = db().execute("SELECT plan FROM bundles WHERE job=?", (i,)).fetchone()
+    labels = json.loads(row[0]) if row else []
+    result = {}
+    for page in range(pages or 0):
+        label = labels[page] if page < len(labels) else (labels[-1] if labels else "1")
+        result.setdefault(int(label), []).append(page+1)
+    return [result[k] for k in sorted(result)]
+
+
+def part(reader, pages):
+    writer = PdfWriter()
+    for page in pages:
+        writer.add_page(reader.pages[page-1])
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 @guest.post("/download/<int:i>")
 def download(i):
     with db() as c:
@@ -596,7 +654,27 @@ def download(i):
             abort(403)
         if not secrets.compare_digest(job["pin"].encode(),request.form.get("pin","").encode()):
             c.execute("UPDATE scans SET attempts=attempts+1 WHERE id=?", (i,))
-            return render_template("receive.html",job=job,error="PIN falsch. Nach fünf Fehlversuchen bitte am Tresen melden."),403
+            return render_template("receive.html",job=job,groups=groups(i,job["pages"]),error="PIN falsch. Nach fünf Fehlversuchen bitte am Tresen melden."),403
+        plan = groups(i, job["pages"])
+        choice = request.form.get("part","all")
+        if choice != "all" and choice not in {str(k+1) for k in range(len(plan))}:
+            abort(400)
+        if len(plan)>1:
+            reader = PdfReader(document(i))
+            name = f"Printly-Scan-{i}"
+            if choice != "all":
+                data = part(reader,plan[int(choice)-1])
+                return send_file(io.BytesIO(data),mimetype="application/pdf",as_attachment=True,
+                                 download_name=f"{name}-{choice}.pdf",conditional=False)
+            out = io.BytesIO()
+            with zipfile.ZipFile(out,"w") as archive:
+                for n,pages in enumerate(plan,1):
+                    archive.writestr(f"{name}-{n}.pdf",part(reader,pages))
+                    if out.tell()>100*1024**2:
+                        abort(413, "Archiv zu groß. Bitte PDFs einzeln laden.")
+            out.seek(0)
+            return send_file(out,mimetype="application/zip",as_attachment=True,
+                             download_name=name+".zip",conditional=False)
         return send_file(document(i), mimetype="application/pdf", as_attachment=True,
                          download_name=f"Printly-Scan-{i}.pdf",conditional=False)
 
@@ -607,3 +685,4 @@ if __name__ == "__main__":
         db().execute("UPDATE jobs SET state='unknown' WHERE state='sending'")
         db().commit()
         sync()
+

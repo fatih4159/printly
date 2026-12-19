@@ -43,16 +43,16 @@ def stop():
 def start(job):
     key = job["key"]
     i = job["id"]
-    if not re.fullmatch("[a-f0-9]{20}",key) or type(i) is not int:
+    if not re.fullmatch("[a-f0-9]{20}",key) or i != 0:
         raise ValueError
     Path("/run/printly/ap.conf").write_text(f"""interface={iface}
 driver=nl80211
 country_code={country}
-ssid=Printly-{i}
+ssid=Printly
 hw_mode=g
 channel=6
 ap_isolate=1
-max_num_sta=1
+max_num_sta=12
 wpa=2
 wpa_key_mgmt=WPA-PSK
 rsn_pairwise=CCMP
@@ -107,7 +107,7 @@ table inet printly {{
 """)
     while True:
         job = json.loads((link/"desired").read_text()) if (link/"desired").exists() else {}
-        target = (job.get("id"), job.get("key")) if job.get("until",0) > time.time() else None
+        target = (job.get("id"), job.get("key")) if job.get("status")=="shared" else None
         if current != target:
             status("starting")
             if current and not target:
@@ -127,3 +127,4 @@ finally:
     stop()
     run("nft","delete","table","inet","printly",check=False)
     run("nmcli","dev","set",iface,"managed","yes",check=False)
+

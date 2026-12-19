@@ -73,3 +73,10 @@ a.order .row span{color:var(--blue);font-size:14px;font-weight:650}
 .examples .row{border-top:1px solid var(--line);padding-top:10px}
 .examples b{text-align:right;font-variant-numeric:tabular-nums}
 @media(min-width:800px){.layout.detail{grid-template-columns:1fr 1fr}.detail>div>.bill:first-child{margin-top:0}}
+
+.parts{max-height:42vh;overflow:auto}
+.parts label{display:grid;grid-template-columns:1fr 1.4fr;align-items:center;border-bottom:1px solid var(--line)}
+.plan{white-space:pre-line;background:var(--soft);border-radius:12px;padding:12px;max-height:12rem;overflow:auto}
+.capture{position:relative;display:block;padding:15px;text-align:center;background:var(--blue);color:white;border-radius:12px;margin:15px 0;cursor:pointer}
+.capture input{position:absolute;inset:0;opacity:0;height:100%;cursor:pointer}
+.capture:focus-within{outline:3px solid var(--ink)}

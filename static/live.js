@@ -107,3 +107,21 @@ if (quotes.length || document.querySelector('[data-live-units],[data-scan-bill]'
 if (document.querySelector('[data-refresh]') || !document.querySelector('nav')) setInterval(() => {
   if (kind==='all' && !search?.value && !document.querySelector('input:focus, input[name=customer]:not(:placeholder-shown), input:checked:not([value=portrait]), details[open]')) location.reload();
 },4000);
+
+
+const parts = [...document.querySelectorAll('select[name=bundle]')];
+if (parts.length) {
+  function summarize(reset=true) {
+    const files = {};
+    parts.forEach((select,index) => (files[select.value] ??= []).push(index+1));
+    document.querySelector('.plan').textContent = Object.entries(files)
+      .map(([n,pages]) => 'PDF '+n+' · Seiten '+pages.join(', ')).join('\n');
+    if (reset) parts[0].form.elements.approve.checked=false;
+  }
+  for (const select of parts) select.onchange=()=>summarize();
+  for (const button of document.querySelectorAll('[data-mode]')) button.onclick=()=>{
+    parts.forEach((select,i)=>select.value=button.dataset.mode==='split'?i+1:1);
+    summarize();
+  };
+  summarize(false);
+}

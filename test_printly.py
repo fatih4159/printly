@@ -26,8 +26,12 @@ class Flow(unittest.TestCase):
         self.post("/login",password="test-only-secret")
         self.a.get("/")
         self.post("/new")
-        (app.link/"status").write_text("1")
+        (app.link/"status").write_text("shared")
         self.assertIn(b"/qr/1", self.a.get("/orders/1").data)
+        self.assertNotIn(b'name="token"',self.g.get(self.url).data)
+        with app.admin.app_context():
+            code = app.active()["token"]
+        self.assertEqual(self.g.post(self.url+"join",data={"code":code}).status_code,303)
         page = self.g.get(self.url)
         self.token = re.search(rb'name="token" value="(.*?)"',page.data)[1].decode()
 
@@ -82,10 +86,11 @@ class Flow(unittest.TestCase):
             self.post("/scans",customer=customer)
         self.post("/scans/2/select")
         with app.admin.app_context():
-            (app.link/"status").write_text(app.radio_id(app.active()))
+            (app.link/"status").write_text("shared")
         self.assertIn(b"A12", self.a.get("/").data)
         with app.admin.app_context():
             self.scan = app.active()
+        self.assertEqual(self.g.post(self.url+"join",data={"code":self.scan["token"]}).status_code,303)
         self.fields = dict(generation=self.scan["token"],pages=0)
         self.download = self.url+"download/2"
 
@@ -123,7 +128,7 @@ class Flow(unittest.TestCase):
         self.post("/scans/2/pause",**self.fields)
         self.post("/scans/3/select")
         with app.admin.app_context():
-            (app.link/"status").write_text(app.radio_id(app.active()))
+            (app.link/"status").write_text("shared")
         self.assertEqual(self.g.post(self.download,data=dict(pin=self.scan["pin"])).status_code,403)
         self.assertEqual(self.post("/scans/2/append",source="device",**self.fields).status_code,409)
         self.assertEqual(self.g.post(self.url,data=dict(token=self.scan["token"])).status_code,403)
@@ -163,6 +168,7 @@ class Flow(unittest.TestCase):
         self.post("/prices", **rates)
         self.post("/prices", **dict(rates,print_first="-1"))
         url = "http://printly.local/"
+        self.g.post(url+"join",data={"code":self.token[:16]})
         self.assertIn(b"Dateien",self.g.get(url).data)
         f = io.BytesIO()
         Image.new("RGB",(200,300)).save(f,"PNG")
@@ -287,3 +293,33 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.post("/scans/2/release",approve="yes",scan_rate="10:5",**self.fields).location,"/orders/2")
         with app.admin.app_context():
             self.assertEqual(app.active()["state"],"scan")
+
+
+    def test_shared_wifi(self):
+        wifi = self.a.get("/wifi.png").data
+        self.assertTrue(wifi.startswith(b"\x89PNG"))
+        self.setup_scan()
+        self.assertEqual(self.a.get("/wifi.png").data,wifi)
+        self.assertEqual(self.g.post(self.url+"join",data={"code":self.token}).status_code,403)
+        self.g.get(self.url+"leave")
+        self.assertNotIn(b"Scan #2",self.g.get(self.url).data)
+        with self.g.get(self.url+"static/join.js") as response:
+            self.assertEqual(response.status_code,200)
+
+    def test_split(self):
+        import zipfile
+        self.setup_scan()
+        for _ in range(3):
+            self.add_page()
+        self.assertEqual(self.post("/scans/2/release",approve="yes",bundle=["1","2"],**self.fields).status_code,400)
+        self.assertEqual(self.post("/scans/2/release",approve="yes",bundle=["1","2","1"],**self.fields).status_code,302)
+        pin = dict(pin=self.scan["pin"])
+        self.assertIn(b"ZIP",self.g.get(self.url).data)
+        with zipfile.ZipFile(io.BytesIO(self.g.post(self.download,data=pin).data)) as archive:
+            self.assertEqual([app.normalize(archive.read(k))[1] for k in archive.namelist()],[2,1])
+        self.assertEqual(app.normalize(self.g.post(self.download,data=dict(pin,part="2")).data)[1],1)
+        self.assertEqual(self.g.post(self.download,data=dict(pin,part="3")).status_code,400)
+        self.g.get(self.url+"leave")
+        self.assertEqual(self.g.post(self.download,data=pin).status_code,403)
+        self.post("/scans/2/revoke",**self.fields)
+        self.assertEqual(self.a.get("/orders/2").status_code,200)

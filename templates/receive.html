@@ -9,11 +9,15 @@
 {% elif job.attempts >= 5 %}
 <h1>Download gesperrt</h1><p>Bitte melde dich am Tresen.</p>
 {% else %}
-<h1>Dein PDF ist bereit</h1><p>{{job.pages}} Seite(n) · {{(job.size/1048576)|round(2)}} MB</p>
+<h1>{{"Dein PDF ist bereit" if groups|length==1 else "Deine PDFs sind bereit"}}</h1><p>{{job.pages}} Seite(n) · {{(job.size/1048576)|round(2)}} MB</p>
 {% if error %}<p role="alert">{{error}}</p>{% endif %}
 <form method="post" action="/download/{{job.id}}">
 <label>PIN vom Tresen<input type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required name="pin"></label>
-<button>PDF herunterladen ↓</button></form>
+{% if groups|length>1 %}
+<button name="part" value="all">Alle {{groups|length}} PDFs als ZIP ↓</button>
+{% for pages in groups %}<button class="sub" name="part" value="{{loop.index}}">PDF {{loop.index}} · Seiten {{pages|join(', ')}} ↓</button>{% endfor %}
+{% else %}<button>PDF herunterladen ↓</button>{% endif %}</form>
 <p>Falls das WLAN-Fenster keine Downloads unterstützt, öffne <b>http://printly.local/</b> in Safari oder Chrome.</p>
-{% endif %}</section>
+{% endif %}<a href="/leave">Anderen Auftrag scannen</a></section>
 {% endblock %}
+

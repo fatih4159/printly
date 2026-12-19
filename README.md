@@ -29,9 +29,9 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 
 ## Erster Auftrag und Funktionstest
 
-1. **Neuer Auftrag** starten. Nach dem WLAN-Start erscheint ein QR-Code für Printly-Nummer. Jeder Auftrag bekommt ein neues WPA2-Passwort. Immer nur ein Upload gleichzeitig. Bereits eingegangene Aufträge bleiben separat zur Freigabe verfügbar.
-2. Am Kundenhandy scannen, Beitritt bestätigen und bei der Rückfrage „Ohne Internet“ verbunden bleiben. Das Captive Portal nutzt DNS und HTTP. Falls es nicht erscheint, **http://printly.local/** ausdrücklich mit http im Browser öffnen. Bei Bedarf VPN oder privates DNS pausieren. Die App fängt kein HTTPS ab.
-3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach Annahme wird das WLAN geschlossen. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
+1. Beide Images neu bauen. Das WPA2-WLAN **Printly** bleibt aktiv. Das Passwort entsteht beim ersten Start im jobs-Volume. Der WLAN-QR auf der Übersichtsseite kann am Tresen ausgehängt werden. Ein aktiver Auftrag zur Zeit, bis zu zwölf verbundene Geräte. Nach **Druck starten** den persönlichen Auftragscode nur dem Kunden zeigen.
+2. Mit Printly verbinden und trotz fehlendem Internet verbunden bleiben. Unter http://printly.local **Auftrag scannen** wählen. Das Kamerafoto wird mit lokal eingebundenem jsQR im Browser gelesen. Alternativ die normale Handykamera zum Öffnen des QR-Links oder den 16-stelligen Code nutzen. Bei Problemen im WLAN-Fenster Safari oder Chrome öffnen. Der Build benötigt Zugriff auf npm, der laufende Betrieb nicht.
+3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach Annahme endet der Auftragszugang. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
 4. Prüfen, dass noch nichts gedruckt wurde. Im Backend bei Bedarf PDF herunterladen, Anzahl wählen, Freigabe markieren und **Drucken** drücken. Die Ansicht bei Bedarf neu laden. CUPS übernimmt A4 und die voreingestellten Druckeroptionen. Ein Beleg bestätigt die Übergabe. Papierausgabe am Gerät kontrollieren.
 5. Bei unklarem Status zuerst die CUPS-Warteschlange und den Drucker prüfen. Nur bei fehlendem Auftrag zurücksetzen und neu freigeben. Löschen in Printly storniert keine CUPS-Jobs.
 
@@ -52,12 +52,12 @@ Mit Python 3.12 in einer virtuellen Umgebung `pip install -r requirements.txt` u
 Beim Update in Portainer den Stack aus Git neu bauen und das bestehende Volume jobs beibehalten. Die Tabelle scans entsteht automatisch. Über die Oberfläche können mehrere Kunden vorgemerkt werden. Es gibt jeweils einen aktiven WLAN-Auftrag für Druck oder Scan.
 
 1. Unter **Scannen** ein Kürzel eintragen und **Kunde vormerken** wählen. An der Auftragsnummer lassen sich auch gleiche Kürzel unterscheiden.
-2. Beim richtigen Kunden **Auswählen & QR-Code starten** drücken. Das Handy verbindet sich über den WLAN-Code. Im Browser bei Bedarf http://printly.local/ aufrufen. Das Portal zeigt zunächst nur die Auftragsnummer und einen Wartehinweis.
+2. Beim passenden Kunden **Auswählen & QR-Code starten** drücken. Nach dem WLAN-Beitritt den persönlichen Code in der Webansicht scannen. Erst dann erscheint der Wartehinweis.
 3. Am Admin-Gerät **Seite für … scannen** wählen. Jede neue Seite wird an das PDF des ausgewählten Kunden angehängt. Alternativ mit der Handykamera fotografieren oder eine Datei importieren (JPEG, PNG oder ungeschütztes PDF, kein HEIC). Bei der Kamera handelt es sich um ein Foto ohne automatische Perspektivkorrektur. Pro Auftrag insgesamt maximal 100 Seiten und 50 MiB.
-4. Über **PDF prüfen** die Seiten und die Zuordnung kontrollieren. Bei einer falschen Zuordnung den Auftrag löschen und neu beginnen. Anschließend das Kontrollkästchen aktivieren und **Download freigeben** drücken. Die sechsstellige PIN separat nur dem ausgewählten Kunden mitteilen. Der WLAN-Code allein genügt nicht zum Herunterladen.
+4. **PDF prüfen** und nach dem letzten Scan die Aufteilung wählen. Eine PDF, jede Seite einzeln oder pro Seite eine PDF-Nummer. Seiten derselben Nummer bleiben in Scanreihenfolge. Leere Nummern entfallen. **Download freigeben** speichert die Aufteilung. Abgerechnet wird einmal pro Auftrag unabhängig von der Anzahl der PDFs. Die separate sechsstellige PIN nur dem Kunden mitteilen. Er kann jede PDF oder alle zusammen im ZIP laden. Nach Widerruf kann die Gruppierung geändert werden.
 5. Die Kundenseite aktualisiert sich automatisch. Falls das WLAN-Fenster den Download blockiert, die lokale Adresse in Safari oder Chrome öffnen. Nach fünf falschen PINs pausieren und erneut auswählen.
 6. Nach erfolgreichem Speichern unter **Auftrag abschließen** löschen. Bis dahin sind erneute Downloads mit der PIN möglich. **Freigabe zurückziehen** sperrt weitere Downloads. Bereits gespeicherte Kopien bleiben auf dem Handy.
-7. **Pausieren & Kunde wechseln** beendet den WLAN-Zugang. Nach 15 Minuten läuft eine Scansitzung ebenfalls ab. Erneute Auswahl erhält das PDF, erneuert WLAN-Passwort und PIN und erfordert eine neue Freigabe. Die Auftragsdaten werden spätestens nach rund 24 Stunden ab Anlage im laufenden Betrieb entfernt.
+7. **Pausieren & Kunde wechseln** sperrt den Auftragscode. Nach 15 Minuten läuft eine Scansitzung ebenfalls ab. Erneute Auswahl erhält das PDF, erneuert Auftragscode und PIN und erfordert eine neue Freigabe. Die Auftragsdaten werden spätestens nach rund 24 Stunden ab Anlage im laufenden Betrieb entfernt.
 
 ### Scanner in Portainer
 
@@ -96,3 +96,4 @@ Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öf
 - **Scanner** zeigt Geräte aus scanimage -L. Die Druckererkennung sagt nichts über die Unterstützung des Scanners aus. Ein fehlender SANE-Treiber lässt sich durch die Geräteauswahl nicht ersetzen.
 - Die optionalen Variablen PRINTER_GID (Vorgabe 7) und SCANNER_GID (Vorgabe 46) stehen für die numerischen Gruppen mit Zugriff auf die jeweiligen USB-Geräte. Bei Problemen die Rechte am Host prüfen. USB-Geräte werden über /dev/bus/usb eingebunden.
 - Nach dem Speichern einen einseitigen Testdruck und einen Testscan durchführen. Bei unklarem Druckstatus die Ausgabe am Gerät und bei Warteschlangendruck zusätzlich CUPS kontrollieren, bevor erneut freigegeben wird.
+
