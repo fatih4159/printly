@@ -1,4 +1,4 @@
-{% extends "base.html" %}{% block body %}
+{% extends "base.html" %}{% block body %}{% from "terms.html" import notice,accept %}
 <section><small>Flößer Lädle · Auftrag #{{job.id}}</small>
 {% if done %}<h1>Auftrag bestätigt ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
 {% else %}<h1>Deine Dokumente</h1>
@@ -10,6 +10,7 @@
 <b>{{loop.index}}. {{f.name}}</b><small>{{f.pages}} {{'Seite' if f.pages==1 else 'Seiten'}}</small>
 <button name="action" value="remove" class="danger" aria-label="{{f.name}} entfernen">Entfernen</button></form>
 {% endfor %}
+{% if not rows %}{{notice("Druck",job)}}{% endif %}
 {% if rows|length<10 %}
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{job.token}}">
@@ -21,7 +22,8 @@
 <input type="hidden" name="revision" value="{{revision}}">
 <h2>{{rows|length}} {{'Datei' if rows|length==1 else 'Dateien'}} · {{total}} {{'Seite' if total==1 else 'Seiten'}}</h2>
 <p>Prüfe die Liste. Nach der Bestätigung kannst du sie nicht mehr ändern.</p>
+{{notice("Druck",job)}}{{accept()}}
 <button name="action" value="confirm">Druckauftrag bestätigen</button></form>
 {% endif %}
-<p>Für Nachdrucke bleiben bestätigte Dokumente bis zur Löschung am Tresen oder rund 24 Stunden ab Anlage gespeichert.</p>
+
 {% endif %}</section>{% endblock %}
