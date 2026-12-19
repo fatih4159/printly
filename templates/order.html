@@ -25,6 +25,17 @@
 {% else %}<p>Noch keine Dateien vorhanden.</p>{% endif %}
 {% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
 {% if j.pages and j.state in ['review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
+{% if j.customer and j.pages %}
+<form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
+<input type="hidden" name="pages" value="{{j.pages}}">
+{% if j.state=="released" and groups|length>1 %}
+<input type="hidden" name="plan" value="{{groups|tojson}}">
+<label>Druckumfang<select name="part"><option value="all">Alle Seiten in Scanreihenfolge</option>
+{% for group in groups %}<option value="{{loop.index}}">PDF {{loop.index}} · Seiten {{group|join(', ')}}</option>{% endfor %}
+</select></label>{% endif %}
+<button class="sub">Scan drucken →</button>
+<small>Öffnet einen eigenen Druckauftrag. Der Scan bleibt erhalten.</small></form>
+{% endif %}
 {% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
 </section></div>
 <div>
@@ -52,4 +63,3 @@
 {% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
 </section>{% endif %}
 </div></div>{% endblock %}
-
