@@ -64,6 +64,9 @@ def db():
             copies INTEGER, orientation TEXT, amount INTEGER)""")
         g.db.execute("CREATE TABLE IF NOT EXISTS bundles(job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, plan TEXT)")
         g.db.execute("CREATE TABLE IF NOT EXISTS hotspot(id INTEGER PRIMARY KEY, key TEXT)")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS access_attempts(
+            job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            attempts INTEGER NOT NULL DEFAULT 0)""")
         g.db.execute("CREATE TABLE IF NOT EXISTS failures(ts INTEGER)")
     return g.db
 
@@ -86,6 +89,26 @@ def active():
         WHERE (j.state='open' AND j.created>?) OR
         (j.state IN ('scan','released') AND s.started>? AND j.created>?)
         ORDER BY j.id DESC LIMIT 1""",(now()-600,now()-900,now()-86400)).fetchone()
+
+
+def customer_code(previous=None):
+    while True:
+        code = f"{secrets.randbelow(10000):04d}"
+        if code not in (previous, admin_pin):
+            return code
+
+
+@admin.post("/orders/<int:i>/renew-code")
+def renew_code(i):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        job = active()
+        if not job or job["id"] != i or request.form.get("generation") != job["token"]:
+            abort(409)
+        c.execute("UPDATE jobs SET key=?,token=? WHERE id=?",
+                  (customer_code(job["key"]),secrets.token_hex(24),i))
+        c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
+    return redirect(f"/orders/{i}",303)
 
 
 def wifi_key():
@@ -222,6 +245,14 @@ def save_prices():
 @admin.get("/orders/<int:order_id>")
 def home(order_id=None):
     job = active()
+    locked = False
+    if job and order_id == job["id"]:
+        if not re.fullmatch(r"[0-9]{4}", job["key"] or "") or job["key"] == admin_pin:
+            with db() as c:
+                c.execute("UPDATE jobs SET key=? WHERE id=? AND token=?",
+                          (customer_code(),order_id,job["token"]))
+            job = active()
+        locked = bool(db().execute("SELECT 1 FROM access_attempts WHERE job=? AND attempts>=5",(order_id,)).fetchone())
     status = (link / "status").read_text() if (link / "status").exists() else ""
     ready = status == "shared" and time.time()-(link/"status").stat().st_mtime < 6
     tariff = rates()
@@ -246,7 +277,7 @@ def home(order_id=None):
     target, scanner = equipment()
     if order_id is not None and not jobs:
         abort(404)
-    return render_template("order.html" if args else "home.html", jobs=jobs,
+    return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,
                            j=jobs[0] if args else None, groups=groups(order_id,jobs[0]["pages"]) if args and jobs[0]["customer"] else [], job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
@@ -259,7 +290,7 @@ def new():
         c.execute("BEGIN IMMEDIATE")
         if not active():
             c.execute("INSERT INTO jobs(created,state,key,token) VALUES(?,'open',?,?)",
-                      (now(), secrets.token_hex(10), secrets.token_hex(24)))
+                      (now(), customer_code(), secrets.token_hex(24)))
     sync()
     current = active()
     return redirect(f"/orders/{current['id']}" if current else "/")
@@ -374,11 +405,23 @@ def network():
 
 @guest.post("/join")
 def join():
-    job = active()
-    code = request.form.get("code","").strip().lower()
-    if not job or not any(secrets.compare_digest(candidate.encode(),code.encode())
-                          for candidate in (job["token"],job["token"][:16])):
-        return render_template("join.html",error="Code ungültig oder abgelaufen. Bitte erneut scannen."),403
+    code = request.form.get("code","").strip()
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        job = active()
+        if not job:
+            return render_template("join.html",error="Kein aktiver Auftrag. Bitte am Tresen melden."),403
+        qr = secrets.compare_digest(job["token"].encode(),code.encode())
+        if not qr:
+            if not re.fullmatch(r"[0-9]{4}",code):
+                return render_template("join.html",error="Bitte vier Ziffern eingeben."),403
+            attempt = c.execute("SELECT attempts FROM access_attempts WHERE job=?",(job["id"],)).fetchone()
+            if attempt and attempt[0]>=5:
+                return render_template("join.html",error="Code gesperrt. Bitte am Tresen einen neuen Code anfordern."),429
+            if not secrets.compare_digest(job["key"] or "",code) or code==admin_pin:
+                c.execute("""INSERT INTO access_attempts VALUES(?,1)
+                    ON CONFLICT(job) DO UPDATE SET attempts=attempts+1""",(job["id"],))
+                return render_template("join.html",error="Dieser Code ist ungültig oder abgelaufen."),403
     response = redirect("/",303)
     response.set_cookie("printly_order",job["token"],httponly=True,samesite="Strict",
                         max_age=max(1, job["deadline"]-now()))
@@ -545,8 +588,9 @@ def select_scan(i):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         if active() or not c.execute("""UPDATE jobs SET state='scan', key=?,token=?
-            WHERE id=? AND state='waiting'""", (secrets.token_hex(10),secrets.token_hex(20),i)).rowcount:
+            WHERE id=? AND state='waiting'""", (customer_code(),secrets.token_hex(20),i)).rowcount:
             abort(409)
+        c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
         c.execute("UPDATE scans SET started=?,pin=?,attempts=0 WHERE id=?",
                   (now(),f"{secrets.randbelow(1000000):06}",i))
     sync()
