@@ -7,7 +7,9 @@ services:
     restart: unless-stopped
     init: true
     environment:
-      ADMIN_IP: ${ADMIN_IP:?LAN-IP des Pi setzen}
+      ADMIN_IP: ${ADMIN_IP:-auto}
+      ADMIN_INTERFACE: ${ADMIN_INTERFACE:-eth0}
+      WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Passwort setzen}
       PRINTER: ${PRINTER:?CUPS Warteschlange setzen}
       CUPS_SERVER: /run/cups/cups.sock
