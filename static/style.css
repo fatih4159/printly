@@ -57,3 +57,19 @@ i{font:600 12px system-ui;padding:5px 9px;border-radius:20px;background:#edf1f7;
 @media(min-width:650px){nav{order:0;flex-basis:auto}main{padding:24px}.row{flex-wrap:nowrap}}
 @media(min-width:800px){.layout{display:grid;grid-template-columns:minmax(290px,35%) 1fr;gap:28px}.order>summary,.body,section{padding:22px}}
 select{display:block;width:100%;min-width:0;font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;min-height:48px}
+h1,.detail>*{overflow-wrap:anywhere;min-width:0}
+a.order{display:block;color:var(--ink);padding:17px;font-weight:400}
+a.order:hover,a.order:focus-visible{border-color:var(--blue);text-decoration:none}
+a.order[hidden],.row[hidden],a[hidden]{display:none}
+a.order .row:last-of-type{margin-bottom:0}
+a.order .row span{color:var(--blue);font-size:14px;font-weight:650}
+.openjob{color:#c2f4dc}
+.bill{background:#eaf1ff;color:#183660;padding:18px;border-radius:16px;margin:12px 0 16px;font-variant-numeric:tabular-nums}
+.bill .row{margin:10px 0;align-items:center}
+.bill b{min-width:0;flex:0 0 auto}
+.bill small{display:block}
+.bill .total{border-top:1px solid #c0d0e9;padding-top:14px;margin-bottom:0;font-weight:700}
+.total strong{font-size:26px;color:#143ca1}
+.examples .row{border-top:1px solid var(--line);padding-top:10px}
+.examples b{text-align:right;font-variant-numeric:tabular-nums}
+@media(min-width:800px){.layout.detail{grid-template-columns:1fr 1fr}.detail>div>.bill:first-child{margin-top:0}}
