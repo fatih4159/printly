@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block head %}{% if job.state=='scan' %}<script defer src="/static/live.js"></script>{% endif %}{% endblock %}
+{% block body %}
+<section><small>Flößer Lädle · Scan #{{job.id}}</small>
+{% if job.state=='scan' %}
+<h1>Wir bereiten dein PDF vor</h1>
+<p>Bleib im WLAN. Sobald der Scan freigegeben ist, erscheint hier der Download.</p>
+<a href="/">Status aktualisieren</a>
+{% elif job.attempts >= 5 %}
+<h1>Download gesperrt</h1><p>Bitte melde dich am Tresen.</p>
+{% else %}
+<h1>Dein PDF ist bereit</h1><p>{{job.pages}} Seite(n) · {{(job.size/1048576)|round(2)}} MB</p>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+<form method="post" action="/download/{{job.id}}">
+<label>PIN vom Tresen<input type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" required name="pin"></label>
+<button>PDF herunterladen ↓</button></form>
+<p>Falls das WLAN-Fenster keine Downloads unterstützt, öffne <b>http://10.77.0.1/</b> in Safari oder Chrome.</p>
+{% endif %}</section>
+{% endblock %}
