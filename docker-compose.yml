@@ -11,8 +11,12 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Passwort setzen}
       PRINTER: ${PRINTER:?CUPS Warteschlange setzen}
       CUPS_SERVER: /run/cups/cups.sock
+      SCAN_DEVICE: ${SCAN_DEVICE:-}
+    group_add: ["${SCANNER_GID:-46}"]
+    device_cgroup_rules: ["c 189:* rw"]
     volumes:
       - jobs:/data
+      - /dev/bus/usb:/dev/bus/usb
       - control:/link
       - /run/cups:/run/cups:ro
     cap_drop: [ALL]
