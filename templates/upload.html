@@ -1,13 +1,27 @@
 {% extends "base.html" %}{% block body %}
-<section><small>Flößer Lädle {% if job %} · Auftrag #{{job.id}}{% endif %}</small>
-{% if done %}<h1>Upload erhalten ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
-{% elif job %}<h1>Was möchtest du drucken?</h1>
-<p>Bis zu 10 Dateien · zusammen 20 MB · PDF, JPG oder PNG<br>Maximal 100 Seiten im Format A4</p>
+<section><small>Flößer Lädle · Auftrag #{{job.id}}</small>
+{% if done %}<h1>Auftrag bestätigt ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
+{% else %}<h1>Deine Dokumente</h1>
+<p>Du kannst Dateien einzeln oder zusammen hinzufügen. Maximal 10 Dateien, 20 MB und 100 Seiten pro Auftrag.</p>
+{% if error %}<p role="alert">{{error}}</p>{% endif %}
+{% for f in rows %}
+<form method="post" class="row file"><input type="hidden" name="token" value="{{job.token}}">
+<input type="hidden" name="id" value="{{f.id}}">
+<b>{{loop.index}}. {{f.name}}</b><small>{{f.pages}} {{'Seite' if f.pages==1 else 'Seiten'}}</small>
+<button name="action" value="remove" class="danger" aria-label="{{f.name}} entfernen">Entfernen</button></form>
+{% endfor %}
+{% if rows|length<10 %}
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{job.token}}">
-<label>Dateien auswählen<input type="file" multiple name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
-{% if error %}<p role="alert">{{error}}</p>{% endif %}
-<button>Dateien hochladen ↑</button></form>
-<p>Dein Dokument bleibt auf dem lokalen System. Nach der Freigabe wird der Auftrag an den Drucker gesendet.</p>
-{% else %}<h1>Upload geschlossen</h1><p>Bitte frag am Tresen nach einem neuen QR-Code.</p>{% endif %}</section>
-{% endblock %}
+<label>{{'Weitere Dateien' if rows else 'Dateien auswählen'}} · PDF, JPG, PNG<input type="file" multiple name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
+<button name="action" value="add" class="sub">＋ Dateien hinzufügen</button></form>
+{% endif %}
+{% if rows %}
+<form method="post"><input type="hidden" name="token" value="{{job.token}}">
+<input type="hidden" name="revision" value="{{revision}}">
+<h2>{{rows|length}} {{'Datei' if rows|length==1 else 'Dateien'}} · {{total}} {{'Seite' if total==1 else 'Seiten'}}</h2>
+<p>Prüfe die Liste. Nach der Bestätigung kannst du sie nicht mehr ändern.</p>
+<button name="action" value="confirm">Druckauftrag bestätigen</button></form>
+{% endif %}
+<p>Für Nachdrucke bleiben bestätigte Dokumente bis zur Löschung am Tresen oder rund 24 Stunden ab Anlage gespeichert.</p>
+{% endif %}</section>{% endblock %}
