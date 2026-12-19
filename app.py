@@ -178,10 +178,15 @@ def euro(cents):
     return f"{cents//100},{cents%100:02d} €" if cents is not None else "–"
 
 
+@admin.get("/prices/current")
+def current_prices():
+    return rates()
+
+
 @admin.post("/prices")
 def save_prices():
     values = []
-    for key in rates():
+    for key in ("print_first","print_next","scan_first","scan_next"):
         value = request.form.get(key,"").strip().replace(",",".")
         if not value and key=="print_next":
             values.append(None)
@@ -191,7 +196,7 @@ def save_prices():
             return redirect("/?view=prices")
         values.append(int(Decimal(value)*100))
     with db() as c:
-        c.execute("INSERT OR REPLACE INTO tariffs VALUES(1,?,?,?,?)",values)
+        c.execute("INSERT OR REPLACE INTO tariffs(id,print_first,print_next,scan_first,scan_next) VALUES(1,?,?,?,?)",values)
     flash("Preise gespeichert.")
     return redirect("/?view=prices")
 
@@ -282,6 +287,13 @@ def submit(i):
         flash("Der Drucker wurde gewechselt. Bitte das neue Ziel prüfen.")
         return redirect("/")
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        tariff = rates()
+        extra = tariff["print_next"]
+        revision = f"{tariff['print_first']}:{extra if extra is not None else ''}"
+        if "tariff" in request.form and request.form["tariff"] != revision:
+            flash("Preise geändert. Bitte den aktuellen Betrag prüfen und erneut freigeben.")
+            return redirect("/")
         if not c.execute("UPDATE jobs SET state='sending' WHERE id=? AND state='review'", (i,)).rowcount:
             abort(409)
         snapshot(c, i, "print", copies, orientation)
