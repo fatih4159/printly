@@ -1,0 +1,47 @@
+{% macro fields() %}
+{{csrf()}}<input type="hidden" name="generation" value="{{job.token}}"><input type="hidden" name="pages" value="{{job.pages}}">
+{% endmacro %}
+{% if job and job.state != 'open' %}
+<section>
+<small>Aktiver Scan · #{{job.id}} · {{job.pages}} Seite(n)</small>
+<h2>{{job.customer}}</h2>
+{% if job.pages %}<a href="/file/{{job.id}}">PDF prüfen ↗</a>{% endif %}
+{% if job.state == "scan" %}
+<form method="post" action="/scans/{{job.id}}/append">{{fields()}}
+<button name="source" value="device">＋ Seite für {{job.customer}} scannen</button></form>
+<details><summary>Mit Handykamera scannen</summary>
+<form method="post" enctype="multipart/form-data" action="/scans/{{job.id}}/append">{{fields()}}
+<label>Seite fotografieren<input type="file" name="file" accept="image/jpeg,image/png" capture="environment" required></label>
+<button>Foto als Seite hinzufügen</button></form></details>
+<details><summary>PDF oder Bild hinzufügen</summary>
+<form method="post" enctype="multipart/form-data" action="/scans/{{job.id}}/append">{{fields()}}
+<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required><button>Zum Scan hinzufügen</button></form></details>
+{% if job.pages %}
+<form method="post" action="/scans/{{job.id}}/release">{{fields()}}
+<label><input name="approve" type="checkbox" value="yes" required> PDF für {{job.customer}} (#{{job.id}}) geprüft</label>
+<button>Download freigeben</button></form>
+{% endif %}
+{% else %}
+<h2>Download freigegeben</h2>
+{% if job.attempts >= 5 %}<p role="alert">PIN gesperrt. Pausieren und erneut auswählen.</p>
+{% else %}<details><summary>PIN für {{job.customer}} anzeigen</summary><strong>{{job.pin}}</strong></details>{% endif %}
+<form method="post" action="/scans/{{job.id}}/revoke">{{fields()}}<button>Freigabe zurückziehen</button></form>
+{% endif %}
+<form method="post" action="/scans/{{job.id}}/pause">{{fields()}}<button class="plain">Pausieren &amp; Kunde wechseln</button></form>
+<details><summary>Auftrag abschließen</summary>{{remove(job.id,"Scan und Kundendaten löschen")}}</details>
+</section>
+{% endif %}
+<h2>Scannen</h2>
+<section>
+<form method="post" action="/scans">{{csrf()}}
+<label>Kundenname oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
+<button>＋ Kunde vormerken</button></form>
+<form method="post" action="/devices">{{csrf()}}<button class="plain">Scanner suchen</button></form>
+</section>
+{% for s in waiting %}
+<section><small>Scan #{{s.id}} · {{s.pages or 0}} Seite(n)</small><h2>{{s.customer}}</h2>
+{% if not job %}
+<form action="/scans/{{s.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>
+{% else %}<p>Zum Auswählen laufenden Auftrag pausieren oder beenden.</p>{% endif %}
+<details><summary>Entfernen</summary>{{remove(s.id,'Endgültig löschen')}}</details></section>
+{% endfor %}
