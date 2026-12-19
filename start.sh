@@ -2,6 +2,7 @@
 set -eu
 umask 077
 python app.py
+if gunicorn --help | grep -q -- --no-control-socket; then export GUNICORN_CMD_ARGS=--no-control-socket; fi
 while sleep 60; do
   python -c 'from app import admin,cleanup
 with admin.app_context(): cleanup()'
