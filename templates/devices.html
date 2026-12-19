@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block body %}
+<small>Verwaltung / Hardware</small>
+<h1>Geräte</h1>
+{% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
+<form method="post" action="/devices">{{csrf()}}
+<section><h2>Drucker</h2>
+<label>Druckziel
+<select name="destination">
+<option value="">Kein Drucker</option>
+{% if current and current not in printers %}<option selected value="{{current}}">{{label}} · nicht erkannt</option>{% endif %}
+{% for id,name in printers.items() %}<option value="{{id}}" {% if current==id %}selected{% endif %}>{{name}}{% if id.startswith('usb://') and '?' in id %} · {{id.split('?')[1]}}{% endif %}</option>{% endfor %}
+</select></label>
+<p>CUPS nutzt die Warteschlange des Pi. USB sendet den Auftrag direkt an einen kompatiblen Brother-Drucker.</p>
+{% if not printers %}<small>Kein Drucker erkannt. Anschluss und USB-Rechte prüfen.</small>{% endif %}
+</section>
+<section><h2>Scanner</h2>
+<label>Scanquelle
+<select name="scanner">
+<option value="">Automatisch · SANE-Standard</option>
+{% if scanner and scanner not in scanners %}<option selected value="{{scanner}}">{{scanner}} · nicht erkannt</option>{% endif %}
+{% for id,name in scanners.items() %}<option value="{{id}}" {% if scanner==id %}selected{% endif %}>{{name}} · {{id}}</option>{% endfor %}
+</select></label>
+<p>Bei mehreren Scannern ein Gerät fest auswählen. Kamera und Dateiimport bleiben verfügbar.</p>
+</section>
+<input type="hidden" name="action" value="save">
+<button>Geräte speichern</button>
+</form>
+<a href="/devices">Erneut suchen</a>
+{% for note in notes %}<p>{{note}}</p>{% endfor %}
+<details><summary>Portainer-Vorgaben</summary>
+<form method="post" action="/devices">{{csrf()}}<button class="sub" name="action" value="reset">Auswahl zurücksetzen</button></form></details>
+{% endblock %}
