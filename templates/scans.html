@@ -45,7 +45,5 @@
 <form method="post" action="/scans/{{job.id}}/revoke">{{fields()}}<button>Freigabe zurückziehen</button></form>
 {% endif %}
 <form method="post" action="/scans/{{job.id}}/pause">{{fields()}}<button class="plain">Pausieren &amp; Kunde wechseln</button></form>
-<details><summary>Auftrag abschließen</summary>{{remove(job.id,"Scan und Kundendaten löschen")}}</details>
 </section>
 {% endif %}
-
