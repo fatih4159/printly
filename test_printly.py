@@ -187,3 +187,56 @@ class Flow(unittest.TestCase):
         self.post("/prices",print_first="0,50",print_next="",scan_first="0,40",scan_next="0,12")
         self.post("/scans/2/release",approve="yes",**self.fields)
         self.assertIn(b"0,52",self.a.get("/").data)
+
+    def test_device_settings(self):
+        import hardware
+        uri = "usb://Brother/DCP-7030?serial=42"
+        with patch("hardware.probe",side_effect=["printer Office is idle",f'direct {uri} "Brother"', "device `brother3:bus1;dev2' is a Brother scanner"]),patch("hardware.drivers",return_value={"dcp7030":"/tmp/test.ppd"}):
+            result = self.a.get("/devices")
+            self.assertIn(b"USB",result.data)
+            self.assertIn(b"Office",result.data)
+            self.assertIn(b"brother3:bus1",result.data)
+        with patch("hardware.discover",return_value=({"cups:Office":"Office"},{"sane:1":"Scanner"},[])):
+            self.post("/devices",action="save",destination="usb://fake",scanner="sane:1")
+            with app.admin.app_context():
+                self.assertEqual(app.equipment()[0],"cups:Test")
+            self.post("/devices",action="save",destination="cups:Office",scanner="sane:1")
+        self.upload()
+        with patch("app.subprocess.run") as run:
+            self.post("/print/1",copies=1,approve="yes",target="cups:Test")
+            run.assert_not_called()
+            run.return_value.stdout="ok"
+            self.post("/print/1",copies=1,approve="yes",target="cups:Office")
+            self.assertEqual(run.call_args.args[0][2],"Office")
+        with app.admin.app_context(),patch("app.subprocess.run") as scan:
+            f=io.BytesIO()
+            Image.new("RGB",(20,20)).save(f,"PNG")
+            scan.return_value.stdout=f.getvalue()
+            app.read_scanner()
+            self.assertEqual(scan.call_args.args[0][-2:],["--device-name","sane:1"])
+        self.post("/devices",action="reset")
+        with app.admin.app_context():
+            self.assertEqual(app.equipment()[0],"cups:Test")
+
+    def test_direct_usb(self):
+        import hardware
+        uri = "usb://Brother/DCP-7030?serial=42"
+        with patch("hardware.discover",return_value=({uri:"Brother"},{},[])):
+            self.post("/devices",action="save",destination=uri,scanner="")
+        self.upload()
+        with patch("hardware.usb_devices",return_value={}):
+            self.post("/print/1",copies=2,approve="yes")
+        self.assertTrue(app.document(1).exists())
+        self.post("/reset/1")
+        def fake(command,**kwargs):
+            if command[0]=="/usr/sbin/cupsfilter":
+                kwargs["stdout"].write(b"printer data")
+            else:
+                self.assertEqual(command[0],hardware.USB)
+                self.assertEqual(command[4],"2")
+                self.assertEqual(kwargs["env"]["DEVICE_URI"],uri)
+                self.assertEqual(Path(command[-1]).read_bytes(),b"printer data")
+        with patch("hardware.usb_devices",return_value={uri:("Brother","test.ppd")}),patch("hardware.subprocess.run",side_effect=fake) as run:
+            self.post("/print/1",copies=2,approve="yes")
+            self.assertEqual(run.call_count,2)
+        self.assertFalse(app.document(1).exists())
