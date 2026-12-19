@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends cups-client san
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && mkdir /data /link && chown 10001:10001 /data /link
-COPY app.py start.sh ./
+COPY app.py lan.py start.sh ./
 COPY templates templates
 COPY static static
 USER 10001:10001
