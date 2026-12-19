@@ -63,9 +63,10 @@ wpa_passphrase={key}
     children.append(sp.Popen(["hostapd","/run/printly/ap.conf"]))
     children.append(sp.Popen(["dnsmasq","-k","--conf-file=/dev/null","--bind-interfaces",
         "--interface="+iface,"--except-interface=lo","--no-resolv","--no-hosts",
-        "--address=/#/10.77.0.1","--dhcp-range=10.77.0.10,10.77.0.60,10m",
+        "--address=/printly.local/10.77.0.1","--address=/#/10.77.0.1","--dhcp-range=10.77.0.10,10.77.0.60,10m",
         "--dhcp-option=3,10.77.0.1","--dhcp-option=6,10.77.0.1","--dhcp-leasefile=/run/printly/leases"]))
     time.sleep(1)
+    children.append(sp.Popen(["python","-u","/mdns.py"]))
 
 
 def quit_service(*_):
@@ -92,6 +93,7 @@ table inet printly {{
   type filter hook input priority -10; policy accept;
   iifname != "{iface}" tcp dport 8080 drop
   iifname "{iface}" udp dport 67 accept
+  iifname "{iface}" ip daddr {{ 224.0.0.251, 10.77.0.1 }} udp dport 5353 accept
   iifname "{iface}" ip daddr 10.77.0.1 udp dport 53 accept
   iifname "{iface}" ip daddr 10.77.0.1 tcp dport {{ 53, 8080 }} accept
   iifname "{iface}" drop
@@ -115,7 +117,7 @@ table inet printly {{
                 start(job)
             current = target
         if any(p.poll() is not None for p in children):
-            raise RuntimeError("hostapd oder dnsmasq beendet")
+            raise RuntimeError("WLAN-Dienst beendet")
         status(job.get("status", str(current[0])) if current else "idle")
         time.sleep(1)
 except Exception:
