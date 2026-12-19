@@ -168,7 +168,7 @@ class Flow(unittest.TestCase):
         self.post("/prices", **rates)
         self.post("/prices", **dict(rates,print_first="-1"))
         url = "http://printly.local/"
-        self.g.post(url+"join",data={"code":self.token[:16]})
+        self.g.post(url+"join",data={"code":self.token})
         self.assertIn(b"Dateien",self.g.get(url).data)
         f = io.BytesIO()
         Image.new("RGB",(200,300)).save(f,"PNG")
@@ -376,3 +376,32 @@ class Flow(unittest.TestCase):
         with patch("app.now",return_value=app.now()+901):
             self.assertEqual(self.post("/login",pin="0372").location,"/")
             self.assertEqual(self.a.get("/").status_code,200)
+
+    def test_customer_access_code(self):
+        self.g.get(self.url+"leave")
+        with app.admin.app_context():
+            code=app.active()["key"]
+        self.assertRegex(code,r"^[0-9]{4}$")
+        self.assertNotEqual(code,app.admin_pin)
+        self.assertIn(code.encode(),self.a.get("/orders/1").data)
+        self.assertEqual(self.g.post(self.url+"join",data={"code":self.token[:16]}).status_code,403)
+        self.assertEqual(self.g.post(self.url+"join",data={"code":code}).status_code,303)
+        self.assertIn(self.token.encode(),self.g.get(self.url).data)
+        self.post("/orders/1/renew-code",generation=self.token)
+        self.assertNotIn(self.token.encode(),self.g.get(self.url).data)
+        self.assertEqual(self.g.post(self.url+"join",data={"code":code}).status_code,403)
+
+    def test_customer_scan_code_lock(self):
+        self.setup_scan()
+        self.g.get(self.url+"leave")
+        for _ in range(5):
+            self.assertEqual(self.g.post(self.url+"join",data={"code":app.admin_pin}).status_code,403)
+        self.assertEqual(self.g.post(self.url+"join",data={"code":self.scan["key"]}).status_code,429)
+        self.assertIn(b"Code gesperrt",self.a.get("/orders/2").data)
+        with patch("app.secrets.randbelow",return_value=1 if self.scan["key"]!="0001" else 2):
+            self.post("/orders/2/renew-code",generation=self.scan["token"])
+        with app.admin.app_context():
+            code=app.active()["key"]
+        self.assertTrue(code.startswith("000"))
+        self.assertEqual(self.g.post(self.url+"join",data={"code":code}).status_code,303)
+        self.assertIn(b"Scan #2",self.g.get(self.url).data)
