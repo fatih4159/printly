@@ -9,6 +9,7 @@
 <form method="post" enctype="multipart/form-data">{{csrf()}}
 <label>Dateien auswählen<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" multiple required></label>
 <p>Bis zu 10 PDF-, JPG- oder PNG-Dateien mit insgesamt höchstens 20 MB und 100 Seiten.</p>
+{% from "terms.html" import notice,accept %}{{notice("Druck")}}{{accept()}}
 <button>Weiter zu den Druckoptionen →</button>
 </form>
 <p>Im nächsten Schritt prüfst du Seiten, Preis und Ausrichtung und gibst den Druck frei.</p>
