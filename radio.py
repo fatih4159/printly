@@ -80,6 +80,7 @@ if run("nmcli","-g","GENERAL.STATE","dev","show",iface,capture_output=True).stdo
     raise SystemExit("WLAN ist verbunden. Bitte dedizierten freien Adapter verwenden.")
 run("nmcli","dev","set",iface,"managed","no")
 current = None
+lan_portal = None
 try:
     stop()
     run("nft","delete","table","inet","printly",check=False,stderr=sp.DEVNULL)
@@ -105,6 +106,7 @@ table inet printly {{
  }}
 }}
 """)
+    lan_portal = sp.Popen(["python","-u","/lan_portal.py"])
     while True:
         job = json.loads((link/"desired").read_text()) if (link/"desired").exists() else {}
         target = (job.get("id"), job.get("key")) if job.get("status")=="shared" else None
@@ -124,7 +126,13 @@ except Exception:
     status("Fehler beim WLAN-Start. Portainer-Logs prüfen.")
     raise
 finally:
+    if lan_portal and lan_portal.poll() is None:
+        lan_portal.terminate()
+        try:
+            lan_portal.wait(4)
+        except sp.TimeoutExpired:
+            lan_portal.kill()
+            lan_portal.wait()
     stop()
     run("nft","delete","table","inet","printly",check=False)
     run("nmcli","dev","set",iface,"managed","yes",check=False)
-
