@@ -3,7 +3,7 @@
 {% block body %}
 {% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="danger">{{text}}</button></form>{% endmacro %}
 {% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
-{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
+{% set states=dict(completed="Abgeschlossen",open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
 <a href="/">← Alle Aufträge</a>
 <div class="row"><small>{{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
 <h1>{{"Scan" if j.customer else "Druck"}} #{{j.id}}{% if j.customer %} · {{j.customer}}{% endif %}</h1>
@@ -30,11 +30,11 @@
 {% if j.pages %}<p>{{j.pages}} {{'Seite' if j.pages==1 else 'Seiten'}} · {{((j.size or 0)/1048576)|round(2)}} MB</p>
 {% else %}<p>Noch keine Dateien vorhanden.</p>{% endif %}
 {% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
-{% if retained and j.pages and j.state in ['sent','review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
+{% if retained and j.pages and j.state in ['completed','sent','review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
 {% if j.customer and j.pages %}
 <form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
 <input type="hidden" name="pages" value="{{j.pages}}">
-{% if j.state=="released" and groups|length>1 %}
+{% if j.state in ["completed","released"] and groups|length>1 %}
 <input type="hidden" name="plan" value="{{groups|tojson}}">
 <label>Druckumfang<select name="part"><option value="all">Alle Seiten in Scanreihenfolge</option>
 {% for group in groups %}<option value="{{loop.index}}">PDF {{loop.index}} · Seiten {{group|join(', ')}}</option>{% endfor %}
@@ -65,13 +65,28 @@
 {% elif j.state=="waiting" %}
 {% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
 {% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>Drucker geprüft · Freigabe zurücksetzen</button></form>
-{% elif j.state=="sent" %}{% if retained %}
+{% elif j.state in ["sent","completed"] and not j.customer %}{% if retained %}
 <h2>Nachdruck</h2><form method="post" action="/orders/{{j.id}}/reprint">{{csrf()}}
 {% for f in j.files %}<label><input type="checkbox" name="entry" value="{{loop.index0}}" checked> {{f.name}} · {{f.pages}} S.</label>
 {% else %}<input type="hidden" name="entry" value="0">{% endfor %}
 <p>Die Auswahl öffnet einen neuen Druckauftrag mit aktuellen Preisen. Erst nach Freigabe wird gedruckt.</p>
 <button>Erneut drucken →</button></form>
 {% else %}<p>Die PDF ist nicht mehr verfügbar.</p>{% endif %}{% endif %}
-{% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
+
 </section>{% endif %}
+{% if j.state not in ['sending','open'] %}
+<section>
+{% if retained and j.pages and j.state in ['sent','review','scan','released','waiting'] %}
+<form action="/orders/{{j.id}}/complete" method="post">{{csrf()}}
+<input type="hidden" name="state" value="{{j.state}}">
+<input type="hidden" name="pages" value="{{j.pages}}">
+{% if job and job.id==j.id %}<input type="hidden" name="generation" value="{{job.token}}">{% endif %}
+<button>{{'Ohne Druck abschließen' if j.state=='review' else 'Auftrag abschließen'}}</button>
+</form>
+{% if j.customer %}<p>Der Kundenzugang endet beim Abschluss.</p>{% endif %}
+{% endif %}
+{% if retained %}<small>Für Nachdrucke verfügbar bis {{j.expires}} Uhr.</small>{% endif %}
+<details><summary>Auftrag löschen</summary><p>Der Auftrag und seine Dokumente werden sofort entfernt.</p>{{remove(j.id,"Endgültig löschen")}}</details>
+</section>
+{% endif %}
 </div></div>{% endblock %}
