@@ -5,6 +5,14 @@
 <section>
 <small>Aktiver Scan · #{{job.id}} · {{job.pages}} Seite(n)</small>
 <h2>{{job.customer}}</h2>
+{% if not accepted %}
+{% from "terms.html" import notice,accept %}
+<div data-refresh><p>Bitte den Kunden auf printly.local bestätigen lassen oder die Hinweise hier gemeinsam lesen.</p></div>
+<details><summary>Am Tresen bestätigen</summary>
+<form method="post" action="/confirm-scan">{{fields()}}
+{{notice("Scan",job)}}{{accept(true)}}<button>Bestätigung erfassen</button></form></details>
+{% else %}
+<small>Hinweise bestätigt</small>
 {% if job.pages %}<a href="/file/{{job.id}}">PDF prüfen ↗</a>{% endif %}
 {% if job.state == "scan" %}
 <form method="post" action="/scans/{{job.id}}/append">{{fields()}}
@@ -43,6 +51,7 @@
 {% if job.attempts >= 5 %}<p role="alert">PIN gesperrt. Pausieren und erneut auswählen.</p>
 {% else %}<details><summary>PIN für {{job.customer}} anzeigen</summary><strong>{{job.pin}}</strong></details>{% endif %}
 <form method="post" action="/scans/{{job.id}}/revoke">{{fields()}}<button>Freigabe zurückziehen</button></form>
+{% endif %}
 {% endif %}
 <form method="post" action="/scans/{{job.id}}/pause">{{fields()}}<button class="plain">Pausieren &amp; Kunde wechseln</button></form>
 </section>
