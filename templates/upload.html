@@ -1,13 +1,13 @@
 {% extends "base.html" %}{% block body %}
 <section><small>Flößer Lädle {% if job %} · Auftrag #{{job.id}}{% endif %}</small>
-{% if done %}<h1>Datei erhalten ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
+{% if done %}<h1>Upload erhalten ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
 {% elif job %}<h1>Was möchtest du drucken?</h1>
-<p>Eine Datei bis 20 MB · PDF, JPG oder PNG<br>Maximal 100 Seiten im Format A4</p>
+<p>Bis zu 10 Dateien · zusammen 20 MB · PDF, JPG oder PNG<br>Maximal 100 Seiten im Format A4</p>
 <form method="post" enctype="multipart/form-data">
 <input type="hidden" name="token" value="{{job.token}}">
-<label>Datei auswählen<input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
+<label>Dateien auswählen<input type="file" multiple name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
 {% if error %}<p role="alert">{{error}}</p>{% endif %}
-<button>Datei hochladen ↑</button></form>
+<button>Dateien hochladen ↑</button></form>
 <p>Dein Dokument bleibt auf dem lokalen System. Nach der Freigabe übernimmt der Druckdienst CUPS den Auftrag.</p>
 {% else %}<h1>Upload geschlossen</h1><p>Bitte frag am Tresen nach einem neuen QR-Code.</p>{% endif %}</section>
 {% endblock %}
