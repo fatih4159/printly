@@ -13,10 +13,16 @@
 {% if ready %}
 <details><summary>1 · Mit WLAN Printly verbinden</summary>
 <img src="/wifi.png" alt="WLAN-Zugang"><p>Ohne Internet verbunden bleiben. Im Browser http://printly.local öffnen.</p></details>
-<h2>2 · Auftrag #{{job.id}} scannen</h2>
+<h2>Kundencode</h2>
+{% if locked %}<p role="alert">Code gesperrt. Bitte einen neuen Code erzeugen.</p>
+{% else %}<strong class="customer-code">{{job.key}}</strong>
+<p>Auf <b>printly.local</b> eingeben.</p>{% endif %}
 <img src="/qr/{{job.id}}" alt="Auftragscode für Auftrag {{job.id}}">
-<p>In der Kundenansicht „Auftrag scannen“ wählen.</p>
-<details><summary>Code zum Eintippen</summary><strong>{{job.token[:16]}}</strong></details>
+<details><summary>Zugang erneuern</summary>
+<p>Der alte Code, der QR-Code und bestehende Kundensitzungen werden ungültig.</p>
+<form method="post" action="/orders/{{job.id}}/renew-code">{{csrf()}}
+<input type="hidden" name="generation" value="{{job.token}}">
+<button>Neuen Kundencode erzeugen</button></form></details>
 {% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
 {% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
 {% endif %}
