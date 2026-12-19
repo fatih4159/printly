@@ -4,7 +4,7 @@ let kind = 'all';
 function filterOrders() {
   let count = 0;
   for (const row of document.querySelectorAll('.order')) {
-    row.hidden = (kind !== 'all' && row.dataset.kind !== kind) ||
+    row.hidden = (kind !== 'all' && row.dataset.kind !== kind && row.dataset.state !== kind) ||
       !row.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
     if (!row.hidden) count++;
   }
