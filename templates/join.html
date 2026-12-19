@@ -3,11 +3,12 @@
 {% block body %}
 <section><small>Flößer Lädle · Kunden-WLAN</small>
 <h1>Auftrag öffnen</h1>
-<p>Fotografiere den Auftragscode am Tresen. Der ganze QR-Code muss im Bild sein.</p>
-<label class="capture">Auftrag scannen<input type="file" id="photo" accept="image/*" capture="environment"></label>
-<small>Das Foto wird nur auf deinem Gerät gelesen.</small>
+<p>Deinen vierstelligen Kundencode bekommst du am Tresen.</p>
+<form method="post" action="/join">
+<label>Kundencode<input name="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4" autocomplete="off" placeholder="0000" required></label>
 <p role="status" id="result">{{error or ''}}</p>
-<details {% if error %}open{% endif %}><summary>Code von Hand eingeben</summary>
-<form method="post" action="/join"><label>Auftragscode<input name="code" autocomplete="off" autocapitalize="off" required></label><button>Auftrag öffnen</button></form></details>
-<p>Keine Kamera verfügbar? Öffne http://printly.local in Safari oder Chrome.</p></section>
+<button>Auftrag öffnen</button></form>
+<label class="capture">Alternativ QR-Code scannen<input type="file" id="photo" accept="image/*" capture="environment"></label>
+<small>Fotografiere den persönlichen QR-Code am Tresen. Das Foto bleibt auf deinem Gerät.</small>
+</section>
 {% endblock %}
