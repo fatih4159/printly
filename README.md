@@ -76,8 +76,10 @@ Unter Containers → printly-web-1 → Logs die Zeile „Listening at“ mit Por
 ## Auftragsübersicht und Preise
 
 Im Adminbereich unter **Preise** die Eurobeträge für die erste und jede weitere Seite getrennt für Druck und Scan speichern. Vorgabe für Druck ist 0,50 € für Seite eins. Solange der Folgepreis leer ist, erscheint bei mehreren Seiten kein Gesamtpreis. Scans kosten standardmäßig einmal 0,25 € mit 0,00 € pro Folgeseite. Die Berechnung verwendet ganze Cent. Die erste Seite zählt einmal pro Auftrag, auch bei mehreren Dateien und Exemplaren.
+Die Preisvorschau zeigt sofort die Beträge für 1, 2, 3, 5 und 10 Seiten. Auf der Auftragsseite stehen die erste Seite, Anzahl und Einzelpreis der Folgeseiten, deren Zwischensumme und der Gesamtbetrag. Bei älteren Freigaben ohne gespeicherte Einzelpreise erscheint nur der damals gespeicherte Gesamtbetrag.
 
-Die Übersicht enthält alle noch vorhandenen Aufträge der letzten 24 Stunden, einschließlich abgelaufener und an CUPS übergebener Aufträge. Aufklappen zeigt alle Dateinamen und Seitenzahlen, soweit sie seit diesem Update erfasst wurden. Vorherige Aufträge haben keine gespeicherten Originalnamen. Neue Uploads werden in Auswahlreihenfolge in einem PDF zusammengefasst. Druckpreis und Ausrichtung werden bei der Übergabe gespeichert, der Scanpreis bei Freigabe. Die Preise sind Kalkulationswerte, keine Zahlungsbestätigungen. Originalnamen verschwinden mit dem Auftrag. Das Druck-PDF wird weiterhin direkt nach erfolgreicher Übergabe entfernt.
+
+Die Übersicht enthält alle noch vorhandenen Aufträge der letzten 24 Stunden, einschließlich abgelaufener und an CUPS übergebener Aufträge. Ein Klick auf einen Auftrag öffnet eine eigene Seite mit Dokumenten, Seitenzahlen, Preisübersicht und den passenden Aktionen. Vorherige Aufträge haben keine gespeicherten Originalnamen. Neue Uploads werden in Auswahlreihenfolge in einem PDF zusammengefasst. Druckpreis und Ausrichtung werden bei der Übergabe gespeichert, der Scanpreis bei Freigabe. Die Preise sind Kalkulationswerte, keine Zahlungsbestätigungen. Originalnamen verschwinden mit dem Auftrag. Das Druck-PDF wird weiterhin direkt nach erfolgreicher Übergabe entfernt.
 
 Hochformat und Querformat werden als CUPS-Option orientation-requested=3 bzw. 4 mit fit-to-page übergeben. Mit dem verwendeten Treiber beide Varianten testen.
 
@@ -94,4 +96,3 @@ Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öf
 - **Scanner** zeigt Geräte aus scanimage -L. Die Druckererkennung sagt nichts über die Unterstützung des Scanners aus. Ein fehlender SANE-Treiber lässt sich durch die Geräteauswahl nicht ersetzen.
 - Die optionalen Variablen PRINTER_GID (Vorgabe 7) und SCANNER_GID (Vorgabe 46) stehen für die numerischen Gruppen mit Zugriff auf die jeweiligen USB-Geräte. Bei Problemen die Rechte am Host prüfen. USB-Geräte werden über /dev/bus/usb eingebunden.
 - Nach dem Speichern einen einseitigen Testdruck und einen Testscan durchführen. Bei unklarem Druckstatus die Ausgabe am Gerät und bei Warteschlangendruck zusätzlich CUPS kontrollieren, bevor erneut freigegeben wird.
-
