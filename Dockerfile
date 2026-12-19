@@ -25,7 +25,5 @@ FROM python:3.12-slim-bookworm AS radio
 RUN apt-get update && apt-get install -y --no-install-recommends hostapd dnsmasq-base iproute2 nftables network-manager && rm -rf /var/lib/apt/lists/*
 RUN mkdir /link && chown 10001:10001 /link
 RUN pip install --no-cache-dir "zeroconf>=0.145,<1"
-COPY radio.py mdns.py /
+COPY radio.py mdns.py lan.py lan_portal.py /
 CMD ["python","-u","/radio.py"]
-
-
