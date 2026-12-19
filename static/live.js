@@ -18,23 +18,42 @@ filters.forEach(button => button.onclick = () => {
 });
 const money = cents => (cents/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 const quotes = [...document.querySelectorAll('form[data-pages]')];
+function amount(pages,first,next) {
+  if (!pages || first==null || (pages>1 && next==null)) return 'Preis offen';
+  return money(first+(pages-1)*(next??0));
+}
+function renderBill(bill,pages,first,next) {
+  bill.querySelector('[data-first-cost]').textContent=money(first);
+  bill.querySelector('[data-extra]').hidden=pages<=1;
+  bill.querySelector('[data-quantity]').textContent=next==null ? 'Preis offen' : (pages-1)+' × '+money(next);
+  bill.querySelector('[data-extra-cost]').textContent=next==null ? '–' : money((pages-1)*next);
+  bill.querySelector('[data-pages-label]').textContent=pages+(pages===1?' Seite':' Seiten');
+  bill.querySelector('[data-total]').textContent=amount(pages,first,next);
+}
 function updatePrice(form) {
-  const count = form.elements.copies;
-  const pages = count.valueAsNumber * Number(form.dataset.pages);
-  const first = Number(form.dataset.first);
-  const next = form.dataset.next;
-  const missing = pages>1 && next==='';
-  const total = money(first + (pages-1)*Number(next));
-  const valid = count.validity.valid && Number.isInteger(pages);
-  form.closest('.order').querySelector('summary strong').textContent =
-    !valid || missing ? '–' : total;
-  form.querySelector('output').textContent = valid ?
-    pages+(pages===1?' Seite':' Seiten')+' · '+(missing?'Folgepreis offen':total) :
-    '1 bis 20 Exemplare wählen';
-  form.querySelector('[data-breakdown]').textContent = !valid ? '' :
-    'Erste Seite '+money(first)+(pages>1 && !missing ?
-      ' + '+(pages-1)+' × '+money(Number(next))+' für Folgeseiten' : '');
-  form.elements.tariff.value = form.dataset.first + ':' + next;
+  const count=form.elements.copies;
+  const pages=count.valueAsNumber*Number(form.dataset.pages);
+  const bill=form.querySelector('.bill');
+  if (count.validity.valid && Number.isInteger(pages)) {
+    renderBill(bill,pages,Number(form.dataset.first),form.dataset.next===''?null:Number(form.dataset.next));
+  } else {
+    bill.querySelector('[data-extra]').hidden=true;
+    bill.querySelector('[data-pages-label]').textContent='1 bis 20 Exemplare wählen';
+    bill.querySelector('[data-total]').textContent='–';
+  }
+  form.elements.tariff.value=form.dataset.first+':'+form.dataset.next;
+}
+for (const example of document.querySelectorAll('[data-example]')) {
+  const form=example.closest('form');
+  const cents = suffix => {
+    const value=form.elements[example.dataset.example+suffix].value.trim().replace(',','.');
+    return /^[0-9]{1,4}(?:[.][0-9]{1,2})?$/.test(value) ? Math.round(Number(value)*100) : null;
+  };
+  const calculate=()=>example.querySelectorAll('[data-count]').forEach(cell=>{
+    cell.textContent=amount(Number(cell.dataset.count),cents('_first'),cents('_next'));
+  });
+  form.addEventListener('input',calculate);
+  calculate();
 }
 for (const form of quotes) {
   form.addEventListener('input', () => updatePrice(form));
@@ -59,8 +78,19 @@ async function syncRates() {
       }
       updatePrice(form);
     }
-    for (const el of document.querySelectorAll('[data-scan-pages]')) {
-      el.textContent = money(rates.scan_first+(Number(el.dataset.scanPages)-1)*rates.scan_next);
+    for (const el of document.querySelectorAll('[data-live-units]')) {
+      const type=el.closest('.order').dataset.kind;
+      el.textContent=amount(Number(el.dataset.liveUnits),rates[type+'_first'],rates[type+'_next']);
+    }
+    const bill=document.querySelector('[data-scan-bill]');
+    if (bill) {
+      renderBill(bill,Number(bill.dataset.scanBill),rates.scan_first,rates.scan_next);
+      const input=document.querySelector('[name=scan_rate]');
+      const current=rates.scan_first+':'+rates.scan_next;
+      if (input && input.value!==current) {
+        input.form.elements.approve.checked=false;
+        input.value=current;
+      }
     }
     const hint = document.querySelector('[data-missing]');
     if (hint) hint.hidden = rates.print_next!==null;
@@ -68,12 +98,12 @@ async function syncRates() {
     // The server also checks the tariff when approving a job.
   } finally { checking = false; }
 }
-if (quotes.length || document.querySelector('[data-scan-pages]')) {
+if (quotes.length || document.querySelector('[data-live-units],[data-scan-bill]')) {
   window.addEventListener('pageshow',syncRates);
   window.addEventListener('focus',syncRates);
   document.addEventListener('visibilitychange',syncRates);
   setInterval(syncRates,10000);
 }
-if (!search || document.querySelector('[data-refresh]')) setInterval(() => {
+if (document.querySelector('[data-refresh]') || !document.querySelector('nav')) setInterval(() => {
   if (kind==='all' && !search?.value && !document.querySelector('input:focus, input[name=customer]:not(:placeholder-shown), input:checked:not([value=portrait]), details[open]')) location.reload();
 },4000);
