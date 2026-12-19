@@ -30,11 +30,11 @@
 <section><h2>Scan vormerken</h2>
 <form method="post" action="/scans">{{csrf()}}<label>Kunde oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
 <button class="sub">＋ Scan anlegen</button></form>
-<form method="post" action="/devices">{{csrf()}}<button class="plain">Scanner suchen</button></form></section>
+<a href="/devices">Geräte auswählen →</a></section>
 {% if rates.print_next==none %}<p><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>{% endif %}
 </aside>
 <div class="queue">
-{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="An CUPS übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
+{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
 <div class="filters"><button data-filter="all" aria-pressed="true">Alle · {{jobs|length}}</button><button data-filter="print">Druck</button><button data-filter="scan">Scan</button></div>
 <input type="search" aria-label="Aufträge durchsuchen" placeholder="Nummer, Kunde oder Datei suchen">
 {% for j in jobs %}
@@ -48,7 +48,7 @@
 {% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
 {% if j.state=='review' %}
 <form method="post" action="/print/{{j.id}}" data-pages="{{j.pages}}" data-first="{{rates.print_first}}" data-next="{{rates.print_next if rates.print_next!=none else ''}}">{{csrf()}}
-<fieldset><legend>Ausrichtung · A4</legend><div class="pair">
+<input type="hidden" name="target" value="{{target}}"><p>Druckziel · {{printer}}</p><fieldset><legend>Ausrichtung · A4</legend><div class="pair">
 <label><input type="radio" name="orientation" value="portrait" checked> Hochformat</label>
 <label><input type="radio" name="orientation" value="landscape"> Querformat</label></div></fieldset>
 <label>Exemplare<input type="number" name="copies" min="1" max="20" value="1" required></label>
@@ -57,7 +57,7 @@
 <button>Drucken</button></form>
 {% elif j.state=="waiting" %}
 {% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
-{% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>CUPS geprüft · Freigabe zurücksetzen</button></form>
+{% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>Drucker geprüft · Freigabe zurücksetzen</button></form>
 {% elif j.state=="sent" %}<p>Die PDF wurde nach der Übergabe gelöscht.</p>{% endif %}
 {% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
 </div></details>
