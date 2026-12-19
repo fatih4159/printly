@@ -19,13 +19,13 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 |---|---|
 | ADMIN_IP | `auto` (Standard) oder eine dem Pi tatsächlich zugewiesene IP |
 | ADMIN_INTERFACE | Verwaltungsanschluss für auto, standardmäßig `eth0` |
-| ADMIN_PASSWORD | Eigenes zufälliges Passwort mit mindestens 12 Zeichen |
+| ADMIN_PIN | Eigene vierstellige PIN (Ziffern 0–9, auch mit führender Null) |
 | PRINTER | Optionaler CUPS-Standard, z. B. Brother_DCP_7030 |
 | WIFI_INTERFACE | Freier Adapter, standardmäßig wlan0 |
 | COUNTRY | WLAN-Land, standardmäßig DE |
 
 4. **Deploy the stack** wählen. Dann unter Containers die Logs von web und radio prüfen.
-5. Im vertrauenswürdigen LAN die im web-Log unter Printly Admin angezeigte Adresse öffnen und mit dem Admin-Passwort anmelden. Für Updates in Portainer einen erneuten Build aus dem aktuellen Repository auslösen.
+5. Im vertrauenswürdigen LAN die im web-Log unter Printly Admin angezeigte Adresse öffnen und mit der Admin-PIN anmelden. Für Updates in Portainer einen erneuten Build aus dem aktuellen Repository auslösen.
 
 ## Erster Auftrag und Funktionstest
 
@@ -39,7 +39,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 
 Die Web-App läuft ohne zusätzliche Rechte. Der Funkcontainer nutzt Host-Netzwerk, NET_ADMIN, den System-D-Bus und eine eigene nftables-Tabelle inet printly. Damit hat er weitreichenden Zugriff auf das Host-Netzwerk. Nur vertrauenswürdigen Code deployen. Bei hartem Abbruch den Stack neu starten und regulär stoppen, damit die Netzwerkregeln entfernt werden. Bei einem bereits verbundenen Adapter bricht der Start ab. Bei WLAN-Problemen die radio-Logs auf belegte Ports, rfkill und Treiberfehler prüfen.
 
-Die Verwaltung nutzt HTTP im internen LAN. Keine Portweiterleitung ins Internet einrichten. Für ein gemeinsam genutztes LAN HTTPS per Reverse Proxy ergänzen und direkten Zugriff einschränken. Auch der lokale Upload nutzt HTTP innerhalb des geschützten WLANs. Wer den QR-Code kennt, kann den freien Upload belegen. Den Code jeweils nur dem Kunden zeigen. Das Passwort ist für Portainer-Administratoren als Umgebungsvariable sichtbar.
+Die Verwaltung nutzt HTTP im internen LAN. Keine Portweiterleitung ins Internet einrichten. Für ein gemeinsam genutztes LAN HTTPS per Reverse Proxy ergänzen und direkten Zugriff einschränken. Auch der lokale Upload nutzt HTTP innerhalb des geschützten WLANs. Wer den QR-Code kennt, kann den freien Upload belegen. Den Code jeweils nur dem Kunden zeigen. Die Admin-PIN ist für Portainer-Administratoren als Umgebungsvariable sichtbar.
 
 Printly entfernt die eigene PDF nach erfolgreicher Übergabe, bei manueller Löschung oder nach spätestens ca. 24 Stunden ab Anlage bei laufendem Betrieb. CUPS-Aufbewahrung, Downloads, Logs und Backups separat verwalten. Die PDF-Prüfung ist kein Virenscanner. Unbekannte Dokumente nur mit aktualisierter Software öffnen. Nach einem Neustart erneut anmelden.
 
@@ -102,3 +102,9 @@ Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öf
 Unter **Aufträge → Direktdruck → Dateien drucken** bis zu zehn PDF-, JPG- oder PNG-Dateien auswählen (zusammen 20 MB, 100 Seiten). Auf der folgenden Auftragsseite das PDF prüfen, Ausrichtung und Exemplare wählen und den Druck freigeben. Ein laufender Kundenauftrag bleibt aktiv. Für den Direktdruck ist kein Kunden-WLAN oder QR-Code erforderlich.
 
 Unter **Scan drucken** in einem Scanauftrag entsteht eine eigenständige Druckkopie. Bei bereits freigegebenen, aufgeteilten Scans lässt sich auch eine einzelne Teil-PDF auswählen. Die Kopie hat eine eigene Druckabrechnung und bleibt unabhängig von der Scanfreigabe. Nicht benötigte Kopien separat löschen.
+
+## Umstellung auf PIN-Anmeldung
+
+Vor dem Update im Printly-Stack unter Environment variables den Eintrag ADMIN_PASSWORD durch ADMIN_PIN ersetzen und eine eigene vierstellige PIN als Wert eintragen. Das Web-Image aus Git neu bauen und den Stack aktualisieren. Es gibt keine Standard-PIN. Ohne vier gültige Ziffern startet der Webdienst nicht. Zum Ändern der PIN den Wert in Portainer ersetzen und den Webcontainer mit der neuen Konfiguration neu erstellen.
+
+Nach fünf Fehlversuchen innerhalb von 15 Minuten ist die Anmeldung für alle Geräte gesperrt, bis der älteste Versuch aus dem Zeitfenster fällt. Erfolgreiches Anmelden setzt den Zähler zurück. Die sechsstelligen PINs für Scan-Downloads und das WLAN-Passwort bleiben unabhängig davon.
