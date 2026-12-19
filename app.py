@@ -1,4 +1,8 @@
 import os
+import re
+from decimal import Decimal
+from datetime import datetime
+from zoneinfo import ZoneInfo
 import io
 import time
 import json
@@ -41,6 +45,14 @@ def db():
             id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
         g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS tariffs(
+            id INTEGER PRIMARY KEY, print_first INTEGER, print_next INTEGER,
+            scan_first INTEGER, scan_next INTEGER)""")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS entries(
+            job INTEGER REFERENCES jobs(id) ON DELETE CASCADE, name TEXT, pages INTEGER)""")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS totals(
+            job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            copies INTEGER, orientation TEXT, amount INTEGER)""")
         g.db.execute("CREATE TABLE IF NOT EXISTS failures(ts INTEGER)")
     return g.db
 
@@ -134,16 +146,76 @@ def logout():
     return redirect("/login")
 
 
+def display_name(file):
+    return file.filename.replace(chr(92),"/").split("/")[-1][:200] or "Dokument"
+
+
+def rates():
+    row = db().execute("SELECT * FROM tariffs WHERE id=1").fetchone()
+    if row:
+        return {k:row[k] for k in row.keys() if k != "id"}
+    return dict(print_first=50,print_next=None,scan_first=25,scan_next=0)
+
+
+def price(tariff, kind, pages):
+    first, extra = tariff[kind+"_first"], tariff[kind+"_next"]
+    if not pages or (pages>1 and extra is None):
+        return None
+    return first + (pages-1)*(extra or 0)
+
+
+def snapshot(c,i,kind,copies,orientation):
+    pages = c.execute("SELECT pages FROM jobs WHERE id=?", (i,)).fetchone()[0]
+    amount = price(rates(),kind,pages*copies)
+    c.execute("INSERT OR REPLACE INTO totals VALUES(?,?,?,?)",(i,copies,orientation,amount))
+
+
+@admin.template_filter("euro")
+def euro(cents):
+    return f"{cents//100},{cents%100:02d} €" if cents is not None else "–"
+
+
+@admin.post("/prices")
+def save_prices():
+    values = []
+    for key in rates():
+        value = request.form.get(key,"").strip().replace(",",".")
+        if not value and key=="print_next":
+            values.append(None)
+            continue
+        if not re.fullmatch(r"[0-9]{1,4}(?:[.][0-9]{1,2})?",value):
+            flash("Bitte gültige Eurobeträge mit höchstens zwei Nachkommastellen eingeben.")
+            return redirect("/?view=prices")
+        values.append(int(Decimal(value)*100))
+    with db() as c:
+        c.execute("INSERT OR REPLACE INTO tariffs VALUES(1,?,?,?,?)",values)
+    flash("Preise gespeichert.")
+    return redirect("/?view=prices")
+
+
 @admin.get("/")
 def home():
     job = active()
     status = (link / "status").read_text() if (link / "status").exists() else ""
     ready = job and status == radio_id(job) and time.time()-(link/"status").stat().st_mtime < 6
-    jobs = db().execute("SELECT * FROM jobs WHERE state IN ('review','sending','sent','unknown') ORDER BY id DESC").fetchall()
-    waiting = db().execute("""SELECT j.id, j.pages, s.customer FROM jobs j
-        JOIN scans s ON j.id=s.id WHERE j.state='waiting' ORDER BY j.id""").fetchall()
-    return render_template("home.html", waiting=waiting, jobs=jobs, job=job, ready=ready, printer=printer,
-                           left=job and job["deadline"]-now(), status=status)
+    tariff = rates()
+    entries = {}
+    for entry in db().execute("SELECT * FROM entries ORDER BY rowid"):
+        entries.setdefault(entry["job"],[]).append(entry)
+    jobs = []
+    for row in db().execute("""SELECT j.*,s.customer,t.copies,t.orientation,t.amount
+            FROM jobs j LEFT JOIN scans s ON j.id=s.id LEFT JOIN totals t ON j.id=t.job
+            ORDER BY j.id DESC"""):
+        item = dict(row)
+        kind = "scan" if row["customer"] else "print"
+        item.update(kind=kind,files=entries.get(row["id"],[]),
+                    stamp=datetime.fromtimestamp(row["created"],ZoneInfo("Europe/Berlin")).strftime("%d.%m. · %H:%M"))
+        if row["state"] in ("review","scan","waiting"):
+            item["amount"] = price(tariff,kind,row["pages"])
+        jobs.append(item)
+    return render_template("home.html", jobs=jobs, job=job, ready=ready, printer=printer,
+                           left=job and job["deadline"]-now(), status=status, rates=tariff,
+                           prices=request.args.get("view")=="prices")
 
 
 @admin.post("/new")
@@ -191,14 +263,20 @@ def delete(i):
 
 @admin.post("/print/<int:i>")
 def submit(i):
+    orientation = request.form.get("orientation", "portrait")
+    if orientation not in ("portrait", "landscape"):
+        abort(400)
     copies = request.form.get("copies", type=int)
     if not copies or not 1 <= copies <= 20 or request.form.get("approve") != "yes":
         abort(400)
     with db() as c:
         if not c.execute("UPDATE jobs SET state='sending' WHERE id=? AND state='review'", (i,)).rowcount:
             abort(409)
+        snapshot(c, i, "print", copies, orientation)
     try:
         p = subprocess.run(["lp", "-d", printer, "-n", str(copies), "-o", "media=A4",
+                            "-o", "orientation-requested=" + ("4" if orientation == "landscape" else "3"),
+                            "-o", "fit-to-page",
                             "-t", f"Printly-{i}", str(document(i))],
                            capture_output=True, timeout=30, check=True, text=True)
         result = ("sent", p.stdout.strip()[:160], i)
@@ -226,17 +304,17 @@ def network():
         abort(503)
     if ip_address(request.remote_addr) not in ip_network("10.77.0.0/24"):
         abort(403)
-    if request.host != "10.77.0.1":
+    if request.host.lower() not in ("10.77.0.1","printly.local","printly.local."):
         if request.method != "GET":
             abort(403)
-        return redirect("http://10.77.0.1/")
+        return redirect("http://printly.local/")
 
 
 @guest.get("/")
 @guest.get("/<path:path>")
 def portal(path=""):
     if path:
-        return redirect("http://10.77.0.1/")
+        return redirect("/")
     if g.portal_job and g.portal_job["state"] != "open":
         return render_template("receive.html", job=g.portal_job)
     return render_template("upload.html", job=g.portal_job)
@@ -272,20 +350,35 @@ def upload():
     job = g.portal_job
     if not job or job["state"] != "open" or request.form.get("token") != job["token"]:
         abort(403)
-    file = request.files.get("file")
-    if not file:
-        abort(400)
-    data = file.read()
-    if len(data) > 20*1024**2:
+    files = request.files.getlist("file")
+    if not files or len(files)>10 or not all(files):
+        return render_template("upload.html",job=job,error="Bitte 1 bis 10 Dateien wählen."),400
+    if sum(f.seek(0,2) for f in files)>20*1024**2:
         abort(413)
+    entries = []
+    pages = 0
     try:
-        pdf, pages = normalize(data)
+        writer = PdfWriter()
+        for f in files:
+            f.seek(0)
+            pdf, n = normalize(f.read())
+            pages += n
+            if pages > 100:
+                raise ValueError
+            entries.append((job["id"],display_name(f),n))
+            if len(files)>1:
+                writer.append(io.BytesIO(pdf))
+        if len(files)>1:
+            out = io.BytesIO()
+            writer.write(out)
+            pdf = out.getvalue()
     except Exception:
-        return render_template("upload.html", job=job, error="Bitte wähle ein gültiges JPG, PNG oder ungeschütztes PDF mit bis zu 100 Seiten."), 400
+        return render_template("upload.html", job=job, error="Bitte nur JPG, PNG oder ungeschützte PDFs mit insgesamt bis zu 100 Seiten wählen."), 400
     with db() as c:
         if not c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
             WHERE id=? AND state='open' AND created>?""", (pages,len(pdf),job["id"],now()-600)).rowcount:
             abort(409)
+        c.executemany("INSERT INTO entries VALUES(?,?,?)",entries)
         document(job["id"]).write_bytes(pdf)
     sync()
     return render_template("upload.html", done=True, job=job)
@@ -333,6 +426,7 @@ def manage_scan(i, action):
             c.execute("UPDATE jobs SET state='waiting',key=NULL,token=NULL WHERE id=?", (i,))
             c.execute("UPDATE scans SET pin=NULL WHERE id=?", (i,))
         elif action == "release" and job["state"] == "scan" and job["pages"] and request.form.get("approve") == "yes":
+            snapshot(c, i, "scan", 1, None)
             c.execute("UPDATE jobs SET state='released' WHERE id=?", (i,))
         elif action == "revoke" and job["state"] == "released":
             c.execute("UPDATE jobs SET state='scan' WHERE id=?", (i,))
@@ -398,6 +492,8 @@ def append_scan(i):
         c.execute("BEGIN IMMEDIATE")
         if current_scan(i)["state"] != "scan":
             abort(409)
+        name = f"Scanner · Seite {count}" if source=="device" else display_name(request.files["file"])
+        c.execute("INSERT INTO entries VALUES(?,?,?)",(i,name,count-job["pages"]))
         temp = document(i).with_suffix(".tmp")
         temp.write_bytes(buf.getvalue())
         temp.replace(document(i))
