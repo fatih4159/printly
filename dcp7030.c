@@ -8,17 +8,50 @@
 #include <stdlib.h>
 #include <string.h>
 
+static int fail(const char *step) {
+    int code = errno;
+    fprintf(stderr, "%s (errno %d: %s)", step, code, strerror(code));
+    return 1;
+}
+
+// Select only the interface containing both Brother bulk endpoints.
+static int scanner_interface(int fd, struct usbdevfs_setinterface *alt) {
+    unsigned char data[65536];
+    int size = read(fd, data, sizeof data);
+    if (size < 0) return fail("USB-Deskriptoren lesen");
+    int mask = 0, active = 0;
+    for (int i=0; i+2 <= size && data[i]>=2 && i+data[i]<=size; i+=data[i]) {
+        unsigned char *d = data+i;
+        if (d[1]==4 && d[0]>=9) {
+            alt->interface = d[2];
+            alt->altsetting = d[3];
+            mask = 0;
+            active = d[5] != 7;
+        } else if (active && d[1]==5 && d[0]>=7 && (d[3]&3)==2) {
+            if (d[2]==0x83) mask |= 1;
+            if (d[2]==4) mask |= 2;
+            if (mask==3) return 0;
+        }
+    }
+    fprintf(stderr, "Scanner-Endpunkte 83/04 fehlen (%d Deskriptorbytes)", size);
+    return 1;
+}
+
 static int control(int fd, unsigned char op) {
     unsigned char reply[5];
     struct usbdevfs_ctrltransfer cmd = {0xc0, op, 2, 0, 5, 2000, reply};
-    return ioctl(fd, USBDEVFS_CONTROL, &cmd) == 5;
+    int n = ioctl(fd, USBDEVFS_CONTROL, &cmd);
+    if (n < 0) return fail("USB-Steuertransfer");
+    return 0;
 }
 
 static int capture(int fd) {
     // 300 dpi grayscale, printable width and A4 length.
     char setup[] = "\033X\nR=300,300\nM=GRAY64\nC=NONE\nB=50\nN=50\nU=OFF\nP=OFF\nA=0,0,2448,3508\n\200";
     struct usbdevfs_bulktransfer tx = {4, sizeof setup - 1, 3000, setup};
-    if (ioctl(fd, USBDEVFS_BULK, &tx) != (int)tx.len) return 1;
+    int sent = ioctl(fd, USBDEVFS_BULK, &tx);
+    if (sent < 0) return fail("Scanbefehl senden");
+    if (sent != (int)tx.len) { fprintf(stderr, "Scanbefehl unvollständig"); return 1; }
     unsigned char packet[12288];
     struct usbdevfs_bulktransfer rx = {0x83, sizeof packet, 1500, packet};
     int remaining = 10000000;
@@ -30,11 +63,14 @@ static int capture(int fd) {
             continue;
         }
         if (n == 1 && packet[0] == 0x80) return fflush(stdout) != 0;
-        if (n <= 2 || n > remaining) return 1;
+        if (n < 0) return fail("Bild lesen");
+        if (n <= 2) { fprintf(stderr, "Scannerstatus 0x%02x nach %d Bytes", packet[0], 10000000-remaining); return 1; }
+        if (n > remaining) { fprintf(stderr, "Bild über 10 MB"); return 1; }
         idle = 0;
         remaining -= n;
         if (fwrite(packet, 1, n, stdout) != (size_t)n) return 1;
     }
+    fprintf(stderr, "Zeitüberschreitung nach %d Bildbytes", 10000000-remaining);
     return 1;
 }
 
@@ -45,11 +81,19 @@ int main(int argc, char **argv) {
     unsigned char desc[18];
     unsigned int iface = 0;
     struct usbdevfs_setinterface alt = {0, 0};
-    if (fd < 0 || read(fd, desc, 18) != 18 ||
-        memcmp(desc + 8, "\xf9\x04\xea\x01", 4) ||
-        ioctl(fd, USBDEVFS_CLAIMINTERFACE, &iface)) return 1;
+    if (fd < 0) return fail("USB-Gerät öffnen");
+    if (read(fd, desc, 18) != 18 || memcmp(desc + 8, "\xf9\x04\xea\x01", 4)) {
+        fprintf(stderr, "USB-Kennung geändert. Scanner erneut auswählen.");
+        return 1;
+    }
+    if (scanner_interface(fd, &alt)) return 1;
+    iface = alt.interface;
+    if (ioctl(fd, USBDEVFS_CLAIMINTERFACE, &iface)) return fail("Scanner belegen");
     int result = 1;
-    if (!ioctl(fd, USBDEVFS_SETINTERFACE, &alt) && control(fd, 1)) {
+    // A single alternate setting may reject SET_INTERFACE on older devices.
+    if (ioctl(fd, USBDEVFS_SETINTERFACE, &alt) && (alt.altsetting || errno != EPIPE)) {
+        fail("USB-Schnittstelle aktivieren");
+    } else if (!control(fd, 1)) {
         result = capture(fd);
         control(fd, 2);
     }

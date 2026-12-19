@@ -544,6 +544,10 @@ def append_scan(i):
         writer.write(buf)
         if buf.tell() > 50*1024**2:
             raise ValueError
+    except hardware.ScanError as exc:
+        admin.logger.warning("DCP-7030: %s", exc)
+        flash(f"Brother DCP-7030 · {exc}")
+        return redirect("/")
     except (OSError, subprocess.SubprocessError):
         flash("Scan fehlgeschlagen. Gerät und Treiber prüfen oder Datei importieren.")
         return redirect("/")

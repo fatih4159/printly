@@ -27,3 +27,14 @@ class BrotherTest(unittest.TestCase):
         with self.assertRaises(OSError):
             hardware.brother_image("dcp7030:001:002")
         run.assert_not_called()
+
+    @patch("hardware.subprocess.run")
+    @patch("hardware.brother_scanners", return_value={"test": "/dev/null"})
+    def test_diagnostics(self, devices, run):
+        import subprocess
+        for err, hint in [(13, "SCANNER_GID"), (16, "belegt")]:
+            run.side_effect = subprocess.CalledProcessError(
+                1, ["helper"], output=b"private", stderr=f"USB (errno {err}: error)".encode())
+            with self.assertRaisesRegex(hardware.ScanError, hint) as caught:
+                hardware.brother_image("test")
+            self.assertNotIn("private", str(caught.exception))
