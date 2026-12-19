@@ -45,3 +45,23 @@ Printly entfernt die eigene PDF nach erfolgreicher Übergabe, bei manueller Lös
 ## Entwicklung
 
 Mit Python 3.12 in einer virtuellen Umgebung `pip install -r requirements.txt` und `python -m unittest` ausführen. Tests verwenden ein temporäres Verzeichnis und einen simulierten lp-Aufruf. Für WLAN und echten Druck den Funktionstest auf dem Pi durchführen.
+
+## Scanservice mit QR-Code
+
+Beim Update in Portainer den Stack aus Git neu bauen und das bestehende Volume jobs beibehalten. Die Tabelle scans entsteht automatisch. Über die Oberfläche können mehrere Kunden vorgemerkt werden. Es gibt jeweils einen aktiven WLAN-Auftrag für Druck oder Scan.
+
+1. Unter **Scannen** ein Kürzel eintragen und **Kunde vormerken** wählen. An der Auftragsnummer lassen sich auch gleiche Kürzel unterscheiden.
+2. Beim richtigen Kunden **Auswählen & QR-Code starten** drücken. Das Handy verbindet sich über den WLAN-Code. Im Browser bei Bedarf http://10.77.0.1/ aufrufen. Das Portal zeigt zunächst nur die Auftragsnummer und einen Wartehinweis.
+3. Am Admin-Gerät **Seite für … scannen** wählen. Jede neue Seite wird an das PDF des ausgewählten Kunden angehängt. Alternativ mit der Handykamera fotografieren oder eine Datei importieren (JPEG, PNG oder ungeschütztes PDF, kein HEIC). Bei der Kamera handelt es sich um ein Foto ohne automatische Perspektivkorrektur. Pro Auftrag insgesamt maximal 100 Seiten und 50 MiB.
+4. Über **PDF prüfen** die Seiten und die Zuordnung kontrollieren. Bei einer falschen Zuordnung den Auftrag löschen und neu beginnen. Anschließend das Kontrollkästchen aktivieren und **Download freigeben** drücken. Die sechsstellige PIN separat nur dem ausgewählten Kunden mitteilen. Der WLAN-Code allein genügt nicht zum Herunterladen.
+5. Die Kundenseite aktualisiert sich automatisch. Falls das WLAN-Fenster den Download blockiert, die lokale Adresse in Safari oder Chrome öffnen. Nach fünf falschen PINs pausieren und erneut auswählen.
+6. Nach erfolgreichem Speichern unter **Auftrag abschließen** löschen. Bis dahin sind erneute Downloads mit der PIN möglich. **Freigabe zurückziehen** sperrt weitere Downloads. Bereits gespeicherte Kopien bleiben auf dem Handy.
+7. **Pausieren & Kunde wechseln** beendet den WLAN-Zugang. Nach 15 Minuten läuft eine Scansitzung ebenfalls ab. Erneute Auswahl erhält das PDF, erneuert WLAN-Passwort und PIN und erfordert eine neue Freigabe. Die Auftragsdaten werden spätestens nach rund 24 Stunden ab Anlage im laufenden Betrieb entfernt.
+
+### Scanner in Portainer
+
+Der Webcontainer enthält SANE und scanimage. CUPS übernimmt nur das Drucken. Unter **Scanner suchen** die erkannten Geräte prüfen. Ohne Vorgabe verwendet scanimage das Standardgerät. Optionale Stack-Variablen sind `SCAN_DEVICE` (exakter SANE-Gerätename aus der Suche) und `SCANNER_GID` (numerische Gruppe des USB-Geräts auf dem Host mit Lese- und Schreibzugriff, Vorgabe 46). Bei einem Netzwerkgerät muss das entsprechende SANE-Backend eingerichtet sein.
+
+Der Stack bindet /dev/bus/usb ein und erlaubt USB-Geräte der Major-Nummer 189. Der Prozess läuft als UID 10001, die Host-Dateirechte gelten weiterhin. Bei ausschließlicher Kamera- oder Dateinutzung können USB-Mount, group_add und device_cgroup_rules entfallen. Kein privilegierter Container erforderlich.
+
+Beim Brother DCP-7030 ist die direkte USB-Funktion auf ARM nicht bestätigt. Der Stack enthält die Debian-SANE-Backends, keinen proprietären Brother-Treiber. Falls das Gerät nicht erkannt wird, sind Kamera und Import unabhängig davon verfügbar. Die PIN ist ein zusätzlicher Zugriffsschutz, die Übertragung bleibt lokales HTTP im WPA2-WLAN.
