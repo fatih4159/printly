@@ -12,13 +12,14 @@ import qrcode
 from flask import (Flask, request, session, abort, redirect, render_template,
                    send_file, g)
 from PIL import Image, ImageOps
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
+from flask import flash
 
 admin = Flask(__name__)
 guest = Flask("guest", root_path=admin.root_path)
 admin.secret_key = secrets.token_bytes(32)
 admin.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict",
-                    PERMANENT_SESSION_LIFETIME=28800, MAX_CONTENT_LENGTH=8192)
+                    PERMANENT_SESSION_LIFETIME=28800, MAX_CONTENT_LENGTH=21*1024**2)
 guest.config["MAX_CONTENT_LENGTH"] = 21 * 1024**2
 root = Path(os.getenv("DATA", "/data"))
 link = Path(os.getenv("LINK", "/link"))
@@ -36,6 +37,10 @@ def db():
         g.db.execute("""CREATE TABLE IF NOT EXISTS jobs(
             id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER, state TEXT,
             key TEXT, token TEXT, pages INTEGER, size INTEGER, receipt TEXT)""")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS scans(
+            id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
+        g.db.execute("PRAGMA foreign_keys=ON")
         g.db.execute("CREATE TABLE IF NOT EXISTS failures(ts INTEGER)")
     return g.db
 
@@ -52,13 +57,21 @@ def now():
 
 
 def active():
-    return db().execute("SELECT * FROM jobs WHERE state='open' AND created>? ORDER BY id DESC LIMIT 1",
-                        (now()-600,)).fetchone()
+    return db().execute("""SELECT j.*,s.customer,s.pin,s.attempts,
+        CASE WHEN j.state='open' THEN j.created+600 ELSE MIN(j.created+86400,s.started+900) END AS deadline
+        FROM jobs j LEFT JOIN scans s ON j.id=s.id
+        WHERE (j.state='open' AND j.created>?) OR
+        (j.state IN ('scan','released') AND s.started>? AND j.created>?)
+        ORDER BY j.id DESC LIMIT 1""",(now()-600,now()-900,now()-86400)).fetchone()
+
+
+def radio_id(job):
+    return str(job["id"]) if job["state"] == "open" else f"{job['id']}-{job['token'][:12]}"
 
 
 def sync():
     job = active()
-    payload = dict(id=job["id"], key=job["key"], until=job["created"]+600) if job else {}
+    payload = dict(id=job["id"], status=radio_id(job), key=job["key"], until=job["deadline"]) if job else {}
     tmp = link / "next"
     tmp.write_text(json.dumps(payload))
     tmp.replace(link / "desired")
@@ -70,6 +83,9 @@ def cleanup():
             path.unlink(missing_ok=True)
     with db() as c:
         c.execute("UPDATE jobs SET state='expired', key=NULL, token=NULL WHERE state='open' AND created<=?", (now()-600,))
+        c.execute("""UPDATE jobs SET state='waiting', key=NULL, token=NULL
+            WHERE state IN ('scan','released') AND id IN
+            (SELECT id FROM scans WHERE started<=?)""",(now()-900,))
         c.execute("DELETE FROM jobs WHERE created<=? AND state!='sending'", (now()-86400,))
         c.execute("DELETE FROM failures WHERE ts<=?", (now()-60,))
 
@@ -122,10 +138,12 @@ def logout():
 def home():
     job = active()
     status = (link / "status").read_text() if (link / "status").exists() else ""
-    ready = job and status == str(job["id"]) and time.time()-(link/"status").stat().st_mtime < 6
-    jobs = db().execute("SELECT * FROM jobs WHERE state NOT IN ('open','expired') ORDER BY id DESC").fetchall()
-    return render_template("home.html", jobs=jobs, job=job, ready=ready, printer=printer,
-                           left=job and job["created"]+600-now(), status=status)
+    ready = job and status == radio_id(job) and time.time()-(link/"status").stat().st_mtime < 6
+    jobs = db().execute("SELECT * FROM jobs WHERE state IN ('review','sending','sent','unknown') ORDER BY id DESC").fetchall()
+    waiting = db().execute("""SELECT j.id, j.pages, s.customer FROM jobs j
+        JOIN scans s ON j.id=s.id WHERE j.state='waiting' ORDER BY j.id""").fetchall()
+    return render_template("home.html", waiting=waiting, jobs=jobs, job=job, ready=ready, printer=printer,
+                           left=job and job["deadline"]-now(), status=status)
 
 
 @admin.post("/new")
@@ -156,7 +174,7 @@ def document(i):
 
 @admin.get("/file/<int:i>")
 def preview(i):
-    if not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('review','unknown')", (i,)).fetchone():
+    if not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('review','unknown','scan','released','waiting') AND pages>0", (i,)).fetchone():
         abort(404)
     return send_file(document(i), as_attachment=True, download_name=f"Printly-{i}.pdf")
 
@@ -204,7 +222,7 @@ def reset(i):
 def network():
     job = active()
     g.portal_job = job
-    if job and (not (link/"status").exists() or (link/"status").read_text() != str(job["id"]) or time.time()-(link/"status").stat().st_mtime > 6):
+    if job and (not (link/"status").exists() or (link/"status").read_text() != radio_id(job) or time.time()-(link/"status").stat().st_mtime > 6):
         abort(503)
     if ip_address(request.remote_addr) not in ip_network("10.77.0.0/24"):
         abort(403)
@@ -219,6 +237,8 @@ def network():
 def portal(path=""):
     if path:
         return redirect("http://10.77.0.1/")
+    if g.portal_job and g.portal_job["state"] != "open":
+        return render_template("receive.html", job=g.portal_job)
     return render_template("upload.html", job=g.portal_job)
 
 
@@ -242,13 +262,15 @@ def normalize(data):
 
 @guest.errorhandler(413)
 def large(_):
+    if g.portal_job and g.portal_job["state"] != "open":
+        abort(400)
     return render_template("upload.html", job=active(), error="Die Datei ist größer als 20 MB."), 413
 
 
 @guest.post("/")
 def upload():
     job = g.portal_job
-    if not job or request.form.get("token") != job["token"]:
+    if not job or job["state"] != "open" or request.form.get("token") != job["token"]:
         abort(403)
     file = request.files.get("file")
     if not file:
@@ -267,6 +289,135 @@ def upload():
         document(job["id"]).write_bytes(pdf)
     sync()
     return render_template("upload.html", done=True, job=job)
+
+
+@admin.post("/scans")
+def register():
+    customer = request.form.get("customer", "").strip()
+    if not 1 <= len(customer) <= 40:
+        abort(400)
+    with db() as c:
+        i = c.execute("INSERT INTO jobs(created,state,pages) VALUES(?,'waiting',0)", (now(),)).lastrowid
+        c.execute("INSERT INTO scans(id,customer) VALUES(?,?)", (i,customer))
+    return redirect("/")
+
+
+@admin.post("/scans/<int:i>/select")
+def select_scan(i):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if active() or not c.execute("""UPDATE jobs SET state='scan', key=?,token=?
+            WHERE id=? AND state='waiting'""", (secrets.token_hex(10),secrets.token_hex(20),i)).rowcount:
+            abort(409)
+        c.execute("UPDATE scans SET started=?,pin=?,attempts=0 WHERE id=?",
+                  (now(),f"{secrets.randbelow(1000000):06}",i))
+    sync()
+    return redirect("/")
+
+
+def current_scan(i):
+    job = active()
+    if (not job or job["id"] != i or job["state"] not in ("scan","released")
+            or request.form.get("generation") != job["token"]
+            or request.form.get("pages", type=int) != job["pages"]):
+        abort(409)
+    return job
+
+
+@admin.post("/scans/<int:i>/<action>")
+def manage_scan(i, action):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        job = current_scan(i)
+        if action == "pause":
+            c.execute("UPDATE jobs SET state='waiting',key=NULL,token=NULL WHERE id=?", (i,))
+            c.execute("UPDATE scans SET pin=NULL WHERE id=?", (i,))
+        elif action == "release" and job["state"] == "scan" and job["pages"] and request.form.get("approve") == "yes":
+            c.execute("UPDATE jobs SET state='released' WHERE id=?", (i,))
+        elif action == "revoke" and job["state"] == "released":
+            c.execute("UPDATE jobs SET state='scan' WHERE id=?", (i,))
+        else:
+            abort(409)
+    sync()
+    return redirect("/")
+
+
+def read_scanner():
+    command = ["scanimage","--format=png","--resolution","300"]
+    device = os.getenv("SCAN_DEVICE")
+    if device:
+        command.extend(["--device-name",device])
+    result = subprocess.run(command, timeout=90, check=True, capture_output=True)
+    with Image.open(io.BytesIO(result.stdout), formats=["PNG"]) as image:
+        buf = io.BytesIO()
+        image.convert("RGB").save(buf,format="PDF",resolution=300)
+        return buf.getvalue()
+
+
+@admin.post("/devices")
+def devices():
+    try:
+        out = subprocess.run(["scanimage","-L"],timeout=25,capture_output=True,text=True,check=True)
+        flash(out.stdout.strip()[:500] or "Kein Scanner gefunden.")
+    except (OSError, subprocess.SubprocessError):
+        flash("Scanner nicht erreichbar. USB-Zugriff und SANE-Treiber prüfen.")
+    return redirect("/")
+
+
+@admin.post("/scans/<int:i>/append")
+def append_scan(i):
+    job = current_scan(i)
+    if job["state"] != "scan":
+        abort(409)
+    source = request.form.get("source")
+    if source != "device" and not request.files.get("file"):
+        abort(400)
+    try:
+        if source == "device":
+            pdf = read_scanner()
+        else:
+            pdf, _ = normalize(request.files["file"].read())
+        writer = PdfWriter()
+        if job["pages"]:
+            writer.append(str(document(i)))
+        writer.append(io.BytesIO(pdf))
+        count = len(writer.pages)
+        if not job["pages"] < count <= 100:
+            raise ValueError
+        buf = io.BytesIO()
+        writer.write(buf)
+        if buf.tell() > 50*1024**2:
+            raise ValueError
+    except (OSError, subprocess.SubprocessError):
+        flash("Scan fehlgeschlagen. Gerät und Treiber prüfen oder Datei importieren.")
+        return redirect("/")
+    except Exception:
+        flash("Datei nicht verarbeitet. Maximal 100 Seiten und 50 MB insgesamt.")
+        return redirect("/")
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        if current_scan(i)["state"] != "scan":
+            abort(409)
+        temp = document(i).with_suffix(".tmp")
+        temp.write_bytes(buf.getvalue())
+        temp.replace(document(i))
+        c.execute("UPDATE jobs SET pages=?,size=? WHERE id=?", (count,buf.tell(),i))
+    return redirect("/")
+
+
+@guest.post("/download/<int:i>")
+def download(i):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        job = active()
+        if (not job or not g.portal_job or job["id"] != i or job["state"] != "released"
+                or job["token"] != g.portal_job["token"] or job["attempts"] >= 5):
+            abort(403)
+        if not secrets.compare_digest(job["pin"].encode(),request.form.get("pin","").encode()):
+            c.execute("UPDATE scans SET attempts=attempts+1 WHERE id=?", (i,))
+            return render_template("receive.html",job=job,error="PIN falsch. Nach fünf Fehlversuchen bitte am Tresen melden."),403
+        return send_file(document(i), mimetype="application/pdf", as_attachment=True,
+                         download_name=f"Printly-Scan-{i}.pdf",conditional=False)
 
 
 if __name__ == "__main__":
