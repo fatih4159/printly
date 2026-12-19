@@ -422,16 +422,11 @@ def large(_):
     return render_template("upload.html", job=g.portal_job, error="Die Datei ist größer als 20 MB."), 413
 
 
-@guest.post("/")
-def upload():
-    job = g.portal_job
-    if not job or job["state"] != "open" or request.form.get("token") != job["token"]:
-        abort(403)
-    files = request.files.getlist("file")
+def print_files(files):
     if not files or len(files)>10 or not all(files):
-        return render_template("upload.html",job=job,error="Bitte 1 bis 10 Dateien wählen."),400
+        raise ValueError("Bitte 1 bis 10 Dateien wählen.")
     if sum(f.seek(0,2) for f in files)>20*1024**2:
-        abort(413)
+        raise ValueError("Bitte insgesamt höchstens 20 MB auswählen.")
     entries = []
     pages = 0
     try:
@@ -442,21 +437,87 @@ def upload():
             pages += n
             if pages > 100:
                 raise ValueError
-            entries.append((job["id"],display_name(f),n))
+            entries.append((display_name(f),n))
             if len(files)>1:
                 writer.append(io.BytesIO(pdf))
         if len(files)>1:
             out = io.BytesIO()
             writer.write(out)
             pdf = out.getvalue()
-    except Exception:
-        return render_template("upload.html", job=job, error="Bitte nur JPG, PNG oder ungeschützte PDFs mit insgesamt bis zu 100 Seiten wählen."), 400
+    except Exception as exc:
+        raise ValueError("Bitte nur JPG, PNG oder ungeschützte PDFs mit insgesamt bis zu 100 Seiten wählen.") from exc
+    return pdf, entries
+
+
+def store_document(c, i, pdf, entries):
+    c.executemany("INSERT INTO entries VALUES(?,?,?)",[(i,name,n) for name,n in entries])
+    document(i).write_bytes(pdf)
+
+
+def create_direct(pdf, entries):
+    with db() as c:
+        i = c.execute("INSERT INTO jobs(created,state,pages,size) VALUES(?,'review',?,?)",
+                      (now(),sum(n for _,n in entries),len(pdf))).lastrowid
+        store_document(c,i,pdf,entries)
+    return redirect(f"/orders/{i}",code=303)
+
+
+@admin.errorhandler(413)
+def too_large(_):
+    flash("Die Dateien sind zu groß. Bitte insgesamt höchstens 20 MB auswählen.")
+    return redirect("/direct" if request.path=="/direct" else "/",code=303)
+
+
+@admin.route("/direct",methods=["GET","POST"])
+def direct():
+    if request.method=="POST":
+        try:
+            pdf, entries = print_files(request.files.getlist("file"))
+        except ValueError as exc:
+            flash(str(exc))
+        else:
+            return create_direct(pdf,entries)
+    return render_template("direct.html",printer=target_label(equipment()[0]))
+
+
+@admin.post("/scans/<int:i>/print-copy")
+def print_scan(i):
+    row = db().execute("""SELECT pages,state FROM jobs JOIN scans USING(id)
+        WHERE id=? AND state IN ('scan','released','waiting') AND pages>0""",(i,)).fetchone()
+    if not row or not document(i).is_file():
+        abort(404)
+    if row["pages"]!=request.form.get("pages",type=int):
+        flash("Seitenzahl geändert. Bitte den Scan erneut prüfen.")
+        return redirect(f"/orders/{i}",code=303)
+    choice = request.form.get("part","all")
+    if choice=="all":
+        return create_direct(document(i).read_bytes(),[(f"Scan #{i}.pdf",row["pages"])])
+    plan = groups(i,row["pages"])
+    if row["state"]!="released" or choice not in {str(n+1) for n in range(len(plan))}:
+        abort(400)
+    pages = plan[int(choice)-1]
+    if request.form.get("plan") != json.dumps(plan):
+        flash("PDF-Aufteilung geändert. Bitte die Auswahl prüfen.")
+        return redirect(f"/orders/{i}",code=303)
+    pdf = part(PdfReader(document(i)),pages)
+    return create_direct(pdf,[(f"Scan #{i} · PDF {choice}.pdf",len(pages))])
+
+
+@guest.post("/")
+def upload():
+    job = g.portal_job
+    if not job or job["state"] != "open" or request.form.get("token") != job["token"]:
+        abort(403)
+    try:
+        pdf, entries = print_files(request.files.getlist("file"))
+    except ValueError as exc:
+        return render_template("upload.html",job=job,error=str(exc)),400
+    pages = sum(n for _,n in entries)
     with db() as c:
         if not c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
             WHERE id=? AND state='open' AND created>?""", (pages,len(pdf),job["id"],now()-600)).rowcount:
             abort(409)
-        c.executemany("INSERT INTO entries VALUES(?,?,?)",entries)
-        document(job["id"]).write_bytes(pdf)
+        store_document(c,job["id"],pdf,entries)
     sync()
     return render_template("upload.html", done=True, job=job)
 
@@ -685,4 +746,3 @@ if __name__ == "__main__":
         db().execute("UPDATE jobs SET state='unknown' WHERE state='sending'")
         db().commit()
         sync()
-
