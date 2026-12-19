@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block head %}<script defer src="/static/live.js"></script>{% endblock %}
+{% block body %}
+{% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="danger">{{text}}</button></form>{% endmacro %}
+{% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
+{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
+<a href="/">← Alle Aufträge</a>
+<div class="row"><small>{{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
+<h1>{{"Scan" if j.customer else "Druck"}} #{{j.id}}{% if j.customer %} · {{j.customer}}{% endif %}</h1>
+<div class="layout detail"><div>
+{% if job and j.id==job.id %}
+<section class="center" {% if not ready or job.state=="open" %}data-refresh{% endif %}><small>#{{job.id}} · noch {{(left+59)//60}} Min.</small>
+{% if ready %}<h2>Mit WLAN verbinden</h2><img src="/qr/{{job.id}}" alt="WLAN QR-Code">
+<b>Printly-{{job.id}}</b><p>QR-Code scannen und im WLAN bleiben. Im Browser öffnen</p>
+<strong>http://printly.local</strong><details><summary>Verbindungshilfe</summary>Ohne Internet verbunden bleiben. Alternativ http://10.77.0.1 öffnen.</details>
+{% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
+{% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
+{% endif %}
+<section><h2>Dokumente</h2>
+{% if j.pages %}<p>{{j.pages}} {{'Seite' if j.pages==1 else 'Seiten'}} · {{((j.size or 0)/1048576)|round(2)}} MB</p>
+{% else %}<p>Noch keine Dateien vorhanden.</p>{% endif %}
+{% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
+{% if j.pages and j.state in ['review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
+{% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
+</section></div>
+<div>
+{% if j.state!="review" and j.pages %}{% include "receipt.html" %}{% endif %}
+{% if job and j.id==job.id and j.customer %}{% include "scans.html" %}{% endif %}
+{% if j.state not in ['open','scan','released'] %}
+<section>
+{% if j.state=="review" %}<h2>Druckoptionen</h2>{% endif %}
+{% if j.orientation %}<p>{{j.copies}} Ex. · {{'Querformat' if j.orientation=='landscape' else 'Hochformat'}}</p>{% endif %}
+{% if j.state=='review' %}
+<form method="post" action="/print/{{j.id}}" data-pages="{{j.pages}}" data-first="{{rates.print_first}}" data-next="{{rates.print_next if rates.print_next!=none else ''}}">{{csrf()}}
+<input type="hidden" name="target" value="{{target}}"><p>Druckziel · {{printer}}</p><fieldset><legend>Ausrichtung · A4</legend><div class="pair">
+<label><input type="radio" name="orientation" value="portrait" checked> Hochformat</label>
+<label><input type="radio" name="orientation" value="landscape"> Querformat</label></div></fieldset>
+<label>Exemplare<input type="number" name="copies" required min="1" max="20" value="1"></label>
+<input type="hidden" name="tariff" value="{{rates.print_first}}:{{rates.print_next if rates.print_next!=none else ''}}">
+{% include "receipt.html" %}
+<p role="status" data-change hidden>Preise aktualisiert. Bitte den Betrag erneut prüfen.</p>
+<label><input type="checkbox" name="approve" value="yes" required> Druck freigeben</label>
+<button>Drucken</button></form>
+{% elif j.state=="waiting" %}
+{% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
+{% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>Drucker geprüft · Freigabe zurücksetzen</button></form>
+{% elif j.state=="sent" %}<p>Die PDF wurde nach der Übergabe gelöscht.</p>{% endif %}
+{% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
+</section>{% endif %}
+</div></div>{% endblock %}
