@@ -56,3 +56,4 @@ i{font:600 12px system-ui;padding:5px 9px;border-radius:20px;background:#edf1f7;
 [role=status]{background:#dcf6ef}
 @media(min-width:650px){nav{order:0;flex-basis:auto}main{padding:24px}.row{flex-wrap:nowrap}}
 @media(min-width:800px){.layout{display:grid;grid-template-columns:minmax(290px,35%) 1fr;gap:28px}.order>summary,.body,section{padding:22px}}
+select{display:block;width:100%;min-width:0;font:inherit;color:var(--ink);background:white;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;min-height:48px}
