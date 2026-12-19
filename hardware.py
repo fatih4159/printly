@@ -72,6 +72,10 @@ def discover():
                 scanners[match[1]] = match[2]
     except (OSError,subprocess.SubprocessError):
         notes.append("SANE-Suche fehlgeschlagen. Treiber und USB-Rechte prüfen.")
+    for key, path in brother_scanners().items():
+        scanners[key] = "Brother DCP-7030 · USB direkt (experimentell)"
+        if not os.access(path, os.R_OK | os.W_OK):
+            notes.append(f"{path} · USB-Rechte prüfen (SCANNER_GID).")
     if not scanners:
         notes.append("Kein SANE-Scanner gefunden. Kamera und Import bleiben verfügbar.")
     return printers, scanners, notes
@@ -98,3 +102,40 @@ def print_usb(uri, path, job, copies, orientation):
                        env={**os.environ,"DEVICE_URI":uri,"PPD":ppd},
                        capture_output=True,timeout=50,check=True)
     return "USB · "+name
+
+
+DCP_PREFIX = "dcp7030:"
+USB_SYS = Path("/sys/bus/usb/devices")
+
+
+def brother_scanners():
+    devices = {}
+    for entry in USB_SYS.glob("*"):
+        try:
+            if (entry / "idVendor").read_text().strip() != "04f9" or (
+                    entry / "idProduct").read_text().strip() != "01ea":
+                continue
+            bus = int((entry / "busnum").read_text())
+            address = int((entry / "devnum").read_text())
+            devices[f"{DCP_PREFIX}{bus:03d}:{address:03d}"] = f"/dev/bus/usb/{bus:03d}/{address:03d}"
+        except (OSError, ValueError):
+            continue
+    return devices
+
+
+def brother_image(device):
+    from PIL import Image
+    path = brother_scanners().get(device)
+    if not path:
+        raise OSError("Scanner neu auswählen")
+    raw = subprocess.run(["/usr/local/bin/dcp7030", path], timeout=85,
+                         capture_output=True, check=True).stdout
+    width = int.from_bytes(raw[1:3], "little")
+    stride = width + 3
+    height, tail = divmod(len(raw), stride)
+    if not (2300 <= width <= 2550 and 3300 <= height <= 3600 and not tail):
+        raise OSError("Unvollständiger A4-Scan")
+    header = b"@" + raw[1:3]
+    if any(raw[i:i+3] != header for i in range(0, len(raw), stride)):
+        raise OSError("Ungültige Bildzeilen")
+    return Image.frombytes("L", (width, height), raw[3:], "raw", "L", stride, 1)

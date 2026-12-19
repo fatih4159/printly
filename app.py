@@ -466,6 +466,11 @@ def manage_scan(i, action):
 def read_scanner():
     command = ["scanimage","--format=png","--resolution","300"]
     _, device = equipment()
+    if device and device.startswith(hardware.DCP_PREFIX):
+        with hardware.brother_image(device) as page:
+            buf = io.BytesIO()
+            page.save(buf, format="PDF", resolution=300)
+            return buf.getvalue()
     if device:
         command.extend(["--device-name",device])
     result = subprocess.run(command, timeout=90, check=True, capture_output=True)
@@ -579,3 +584,4 @@ if __name__ == "__main__":
         db().execute("UPDATE jobs SET state='unknown' WHERE state='sending'")
         db().commit()
         sync()
+

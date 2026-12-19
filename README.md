@@ -65,7 +65,7 @@ Der Webcontainer enthält SANE und scanimage. CUPS übernimmt nur das Drucken. U
 
 Der Stack bindet /dev/bus/usb ein und erlaubt USB-Geräte der Major-Nummer 189. Der Prozess läuft als UID 10001, die Host-Dateirechte gelten weiterhin. Bei ausschließlicher Kamera- oder Dateinutzung können USB-Mount, group_add und device_cgroup_rules entfallen. Kein privilegierter Container erforderlich.
 
-Beim Brother DCP-7030 ist die direkte USB-Funktion auf ARM nicht bestätigt. Der Stack enthält die Debian-SANE-Backends, keinen proprietären Brother-Treiber. Falls das Gerät nicht erkannt wird, sind Kamera und Import unabhängig davon verfügbar. Die PIN ist ein zusätzlicher Zugriffsschutz, die Übertragung bleibt lokales HTTP im WPA2-WLAN.
+Für den Brother DCP-7030 (04f9:01ea) gibt es zusätzlich einen experimentellen USB-Direktscan ohne brscan3. Das Web-Image baut den Helfer nativ für Linux, auch ARM64. Protokollreferenz https://github.com/tm4n/dcp7030. Nach einem Neubau unter Geräte die direkte Scanquelle auswählen und speichern. A4 in Graustufen, 300 dpi. Nach erneutem Anschließen die USB-Adresse neu auswählen. Keine gleichzeitigen Drucke. Vor dem Kundeneinsatz Vollständigkeit und Graustufen mit einer Testseite prüfen. Kamera und Import bleiben verfügbar. Die PIN ist ein zusätzlicher Zugriffsschutz, die Übertragung bleibt lokales HTTP im WPA2-WLAN.
 
 ## Startfehler „Cannot assign requested address“ (Errno 99)
 
@@ -94,3 +94,4 @@ Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öf
 - **Scanner** zeigt Geräte aus scanimage -L. Die Druckererkennung sagt nichts über die Unterstützung des Scanners aus. Ein fehlender SANE-Treiber lässt sich durch die Geräteauswahl nicht ersetzen.
 - Die optionalen Variablen PRINTER_GID (Vorgabe 7) und SCANNER_GID (Vorgabe 46) stehen für die numerischen Gruppen mit Zugriff auf die jeweiligen USB-Geräte. Bei Problemen die Rechte am Host prüfen. USB-Geräte werden über /dev/bus/usb eingebunden.
 - Nach dem Speichern einen einseitigen Testdruck und einen Testscan durchführen. Bei unklarem Druckstatus die Ausgabe am Gerät und bei Warteschlangendruck zusätzlich CUPS kontrollieren, bevor erneut freigegeben wird.
+
