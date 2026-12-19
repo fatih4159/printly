@@ -6,7 +6,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 
 - Raspberry Pi OS 64 Bit mit NetworkManager, Docker Standalone und Portainer. Kein Swarm. Für die erste Installation braucht der Pi Internet per LAN.
 - Feste LAN-Adresse für die Verwaltung und ein **freier, ausschließlich für Printly vorgesehener** WLAN-Adapter mit AP-Modus, freigeschaltetem Funk und eingestelltem WLAN-Land. Den Adapter für die Fernwartung keinesfalls auswählen. Printly nimmt das Gerät während des Stackbetriebs aus der NetworkManager-Verwaltung und setzt es beim regulären Stop wieder auf verwaltet.
-- CUPS läuft auf dem Pi. Der Socket /run/cups/cups.sock muss für UID 10001 zugänglich sein. Die gewünschte Druckerwarteschlange muss lokale Aufträge ohne Passwort annehmen. Den exakten Namen findest du in der CUPS-Druckerübersicht oder mit `lpstat -p`.
+- Für Warteschlangendruck läuft CUPS auf dem Pi. Der Socket /run/cups/cups.sock muss für UID 10001 zugänglich sein. Die gewünschte Druckerwarteschlange muss lokale Aufträge ohne Passwort annehmen. Den exakten Namen findest du in der CUPS-Druckerübersicht oder mit `lpstat -p`.
 - 10.77.0.0/24 muss frei sein. Auf dem Kundenadapter müssen DHCP und DNS frei sein. Keine weiteren Hotspot-Dienste. TCP 8787 auf der LAN-IP und TCP 8080 auf dem Pi für Printly reservieren. Die Filterregeln sperren den lokalen Eingang auf 8080 über andere Schnittstellen während des Betriebs. Bestehende Firewallregeln können DHCP, DNS oder HTTP zusätzlich blockieren.
 
 ## Installation ausschließlich in Portainer
@@ -20,7 +20,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 | ADMIN_IP | `auto` (Standard) oder eine dem Pi tatsächlich zugewiesene IP |
 | ADMIN_INTERFACE | Verwaltungsanschluss für auto, standardmäßig `eth0` |
 | ADMIN_PASSWORD | Eigenes zufälliges Passwort mit mindestens 12 Zeichen |
-| PRINTER | Exakter CUPS-Name, z. B. Brother_DCP_7030 |
+| PRINTER | Optionaler CUPS-Standard, z. B. Brother_DCP_7030 |
 | WIFI_INTERFACE | Freier Adapter, standardmäßig wlan0 |
 | COUNTRY | WLAN-Land, standardmäßig DE |
 
@@ -61,7 +61,7 @@ Beim Update in Portainer den Stack aus Git neu bauen und das bestehende Volume j
 
 ### Scanner in Portainer
 
-Der Webcontainer enthält SANE und scanimage. CUPS übernimmt nur das Drucken. Unter **Scanner suchen** die erkannten Geräte prüfen. Ohne Vorgabe verwendet scanimage das Standardgerät. Optionale Stack-Variablen sind `SCAN_DEVICE` (exakter SANE-Gerätename aus der Suche) und `SCANNER_GID` (numerische Gruppe des USB-Geräts auf dem Host mit Lese- und Schreibzugriff, Vorgabe 46). Bei einem Netzwerkgerät muss das entsprechende SANE-Backend eingerichtet sein.
+Der Webcontainer enthält SANE und scanimage. CUPS übernimmt nur das Drucken. Unter **Geräte** die erkannten Geräte prüfen. Ohne Vorgabe verwendet scanimage das Standardgerät. Optionale Stack-Variablen sind `SCAN_DEVICE` (exakter SANE-Gerätename aus der Suche) und `SCANNER_GID` (numerische Gruppe des USB-Geräts auf dem Host mit Lese- und Schreibzugriff, Vorgabe 46). Bei einem Netzwerkgerät muss das entsprechende SANE-Backend eingerichtet sein.
 
 Der Stack bindet /dev/bus/usb ein und erlaubt USB-Geräte der Major-Nummer 189. Der Prozess läuft als UID 10001, die Host-Dateirechte gelten weiterhin. Bei ausschließlicher Kamera- oder Dateinutzung können USB-Mount, group_add und device_cgroup_rules entfallen. Kein privilegierter Container erforderlich.
 
@@ -84,3 +84,13 @@ Hochformat und Querformat werden als CUPS-Option orientation-requested=3 bzw. 4 
 ## Kundenadresse
 
 Beide Images in Portainer neu bauen. Das Funkmodul veröffentlicht printly.local per mDNS auf dem aktiven Kundenadapter und beantwortet DNS über dnsmasq. UDP 5353 für mDNS auf diesem Adapter erlauben. Bei Namenskonflikten oder fehlender mDNS-Unterstützung direkt http://10.77.0.1/ öffnen. Die Admin-Adresse bleibt unverändert.
+
+## Geräte im Adminbereich
+
+Nach dem Update den Webcontainer in Portainer aus Git neu bauen. **Geräte** öffnen, Druckziel und Scanquelle unabhängig auswählen, dann **Geräte speichern**. Die Auswahl liegt im vorhandenen jobs-Volume und gilt für alle Admin-Geräte. Über **Portainer-Vorgaben** erneut PRINTER und SCAN_DEVICE verwenden. Bei abgezogenem Gerät **Erneut suchen** wählen. Nach einem USB-Portwechsel kann sich die SANE-Kennung ändern.
+
+- **CUPS** zeigt lokal konfigurierte Warteschlangen an. PRINTER ist optional. Für diesen Modus muss der CUPS-Socket erreichbar sein.
+- **USB** zeigt direkt erkannte Brother-Drucker mit eindeutig passender brlaser-Modellbeschreibung. Printly verwendet lokale CUPS-Filter und das USB-Backend im Webcontainer ohne Übergabe an die CUPS-Warteschlange des Pi. Nur bei freiem Drucker einsetzen. Keine parallelen Druckaufträge von anderen Anwendungen an dasselbe Gerät senden. Die Druckdaten werden vor der Übertragung lokal konvertiert. Andere Modelle über eine passende CUPS-Warteschlange einrichten.
+- **Scanner** zeigt Geräte aus scanimage -L. Die Druckererkennung sagt nichts über die Unterstützung des Scanners aus. Ein fehlender SANE-Treiber lässt sich durch die Geräteauswahl nicht ersetzen.
+- Die optionalen Variablen PRINTER_GID (Vorgabe 7) und SCANNER_GID (Vorgabe 46) stehen für die numerischen Gruppen mit Zugriff auf die jeweiligen USB-Geräte. Bei Problemen die Rechte am Host prüfen. USB-Geräte werden über /dev/bus/usb eingebunden.
+- Nach dem Speichern einen einseitigen Testdruck und einen Testscan durchführen. Bei unklarem Druckstatus die Ausgabe am Gerät und bei Warteschlangendruck zusätzlich CUPS kontrollieren, bevor erneut freigegeben wird.
