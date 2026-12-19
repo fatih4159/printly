@@ -49,6 +49,9 @@ def db():
             id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
         g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS drafts(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, job INTEGER REFERENCES jobs(id) ON DELETE CASCADE,
+            name TEXT, pages INTEGER, size INTEGER, pdf BLOB)""")
         g.db.execute("""CREATE TABLE IF NOT EXISTS billed_rates(
             job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             first_page INTEGER, next_page INTEGER)""")
@@ -107,6 +110,7 @@ def renew_code(i):
             abort(409)
         c.execute("UPDATE jobs SET key=?,token=? WHERE id=?",
                   (customer_code(job["key"]),secrets.token_hex(24),i))
+        c.execute("DELETE FROM drafts WHERE job=?",(i,))
         c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
     return redirect(f"/orders/{i}",303)
 
@@ -134,6 +138,7 @@ def cleanup():
             WHERE state IN ('scan','released') AND id IN
             (SELECT id FROM scans WHERE started<=?)""",(now()-900,))
         c.execute("DELETE FROM jobs WHERE created<=? AND state!='sending'", (now()-86400,))
+        c.execute("DELETE FROM drafts WHERE job IN (SELECT id FROM jobs WHERE state!='open')")
         c.execute("DELETE FROM failures WHERE ts<=?", (now()-LOGIN_WINDOW,))
 
 
@@ -277,7 +282,7 @@ def home(order_id=None):
     target, scanner = equipment()
     if order_id is not None and not jobs:
         abort(404)
-    return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,
+    return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,retained=bool(args and document(order_id).is_file()),
                            j=jobs[0] if args else None, groups=groups(order_id,jobs[0]["pages"]) if args and jobs[0]["customer"] else [], job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
@@ -321,7 +326,7 @@ def document(i):
 
 @admin.get("/file/<int:i>")
 def preview(i):
-    if not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('review','unknown','scan','released','waiting') AND pages>0", (i,)).fetchone():
+    if not document(i).is_file() or not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('sent','review','unknown','scan','released','waiting') AND pages>0", (i,)).fetchone():
         abort(404)
     return send_file(document(i), as_attachment=True, download_name=f"Printly-{i}.pdf")
 
@@ -376,8 +381,6 @@ def submit(i):
         result = ("unknown", target_label(target)+" prüfen, bevor du erneut freigibst.", i)
     with db() as c:
         c.execute("UPDATE jobs SET state=?,receipt=? WHERE id=?", result)
-    if result[0] == "sent":
-        document(i).unlink(missing_ok=True)
     return redirect(f"/orders/{i}")
 
 
@@ -444,7 +447,7 @@ def portal(path=""):
         return render_template("join.html")
     if g.portal_job["state"] != "open":
         return render_template("receive.html", job=g.portal_job, groups=groups(g.portal_job["id"],g.portal_job["pages"]))
-    return render_template("upload.html", job=g.portal_job)
+    return upload_view(g.portal_job)
 
 
 def normalize(data):
@@ -469,7 +472,7 @@ def normalize(data):
 def large(_):
     if not g.portal_job or g.portal_job["state"] != "open":
         return "Datei zu groß.",413
-    return render_template("upload.html", job=g.portal_job, error="Die Datei ist größer als 20 MB."), 413
+    return upload_view(g.portal_job,"Bitte insgesamt maximal 20 MB hochladen.",413)
 
 
 def print_files(files):
@@ -553,23 +556,109 @@ def print_scan(i):
     return create_direct(pdf,[(f"Scan #{i} · PDF {choice}.pdf",len(pages))])
 
 
+def draft_rows(i):
+    return db().execute("SELECT id,name,pages,size FROM drafts WHERE job=? ORDER BY id",(i,)).fetchall()
+
+
+def version(rows):
+    return ",".join(str(row["id"]) for row in rows)
+
+
+def upload_view(job,error=None,status=200):
+    rows = draft_rows(job["id"])
+    total = sum(row["pages"] for row in rows)
+    return render_template("upload.html",job=job,rows=rows,revision=version(rows),
+                           total=total,error=error),status
+
+
 @guest.post("/")
 def upload():
     job = g.portal_job
-    if not job or job["state"] != "open" or request.form.get("token") != job["token"]:
+    if not job or job["state"]!="open" or request.form.get("token")!=job["token"]:
         abort(403)
-    try:
-        pdf, entries = print_files(request.files.getlist("file"))
-    except ValueError as exc:
-        return render_template("upload.html",job=job,error=str(exc)),400
-    pages = sum(n for _,n in entries)
+    i = job["id"]
+    action = request.form.get("action","add")
+    pending = []
+    if action=="add":
+        files = request.files.getlist("file")
+        if not files or len(files)>10 or not all(files):
+            return upload_view(job,"Bitte 1 bis 10 Dateien wählen.",400)
+        for f in files:
+            try:
+                data = f.read()
+                pdf,n = normalize(data)
+            except Exception:
+                return upload_view(job,"Bitte gültige JPG-, PNG- oder ungeschützte PDF-Dateien auswählen.",400)
+            pending.append((i,display_name(f),n,len(data),pdf))
+            if sum(p[2] for p in pending)>100 or sum(len(p[4]) for p in pending)>50*1024**2:
+                return upload_view(job,"Die ausgewählten Dokumente sind zu groß.",400)
     with db() as c:
-        if not c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
-            WHERE id=? AND state='open' AND created>?""", (pages,len(pdf),job["id"],now()-600)).rowcount:
+        c.execute("BEGIN IMMEDIATE")
+        current = active()
+        if not current or current["id"]!=i or current["token"]!=job["token"] or current["state"]!="open":
             abort(409)
-        store_document(c,job["id"],pdf,entries)
+        rows = draft_rows(i)
+        if action=="add":
+            if (len(rows)+len(pending)>10 or
+                sum(r["pages"] for r in rows)+sum(p[2] for p in pending)>100 or
+                sum(r["size"] for r in rows)+sum(p[3] for p in pending)>20*1024**2):
+                return upload_view(job,"Zusammen maximal 10 Dateien, 20 MB und 100 Seiten.",400)
+            c.executemany("INSERT INTO drafts(job,name,pages,size,pdf) VALUES(?,?,?,?,?)",pending)
+            return redirect("/",303)
+        if action=="remove":
+            c.execute("DELETE FROM drafts WHERE job=? AND id=?",(i,request.form.get("id",type=int)))
+            return redirect("/",303)
+        if action!="confirm" or not rows:
+            abort(400)
+        if request.form.get("revision")!=version(rows):
+            return upload_view(job,"Die Liste hat sich geändert. Bitte nochmals prüfen.",409)
+        entries = [(r["name"],r["pages"]) for r in rows]
+        try:
+            writer = PdfWriter()
+            for row in c.execute("SELECT pdf FROM drafts WHERE job=? ORDER BY id",(i,)):
+                pdf = row[0]
+                if len(rows)>1:
+                    writer.append(io.BytesIO(pdf))
+            if len(rows)>1:
+                out = io.BytesIO()
+                writer.write(out)
+                pdf = out.getvalue()
+        except Exception:
+            return upload_view(job,"Zusammenführen fehlgeschlagen. Bitte die Dateien prüfen.",400)
+        c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
+                     WHERE id=?""",(sum(n for _,n in entries),len(pdf),i))
+        store_document(c,i,pdf,entries)
+        c.execute("DELETE FROM drafts WHERE job=?",(i,))
     sync()
-    return render_template("upload.html", done=True, job=job)
+    return render_template("upload.html",done=True,job=job)
+
+
+@admin.post("/orders/<int:i>/reprint")
+def reprint(i):
+    row = db().execute("SELECT pages FROM jobs WHERE id=? AND state='sent'",(i,)).fetchone()
+    if not row or not document(i).is_file():
+        abort(404)
+    entries = [(r["name"],r["pages"]) for r in db().execute(
+        "SELECT name,pages FROM entries WHERE job=? ORDER BY rowid",(i,))]
+    if not entries or sum(n for _,n in entries)!=row["pages"]:
+        entries = [(f"Auftrag #{i}.pdf",row["pages"])]
+    selected = set(request.form.getlist("entry"))
+    if not selected:
+        flash("Bitte mindestens ein Dokument auswählen.")
+        return redirect(f"/orders/{i}",303)
+    indices = {str(k) for k in range(len(entries))}
+    if not selected <= indices:
+        abort(400)
+    if selected==indices:
+        return create_direct(document(i).read_bytes(),entries)
+    pages, chosen = [], []
+    start = 1
+    for k,(name,count) in enumerate(entries):
+        if str(k) in selected:
+            pages.extend(range(start,start+count))
+            chosen.append((name,count))
+        start += count
+    return create_direct(part(PdfReader(document(i)),pages),chosen)
 
 
 @admin.post("/scans")
