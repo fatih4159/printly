@@ -1,0 +1,8 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Printly · Druckservice</title><link rel="stylesheet" href="/static/style.css">
+{% block head %}{% endblock %}
+<body><main><header><strong><span>▤</span> Printly</strong>
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
+{% if session.ok %}<form method="post" action="/logout">{{csrf()}}<button class="plain">Abmelden</button></form>{% else %}<small>Druckservice</small>{% endif %}</header>
+{% block body %}{% endblock %}</main></body></html>
