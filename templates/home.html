@@ -17,11 +17,13 @@
 {% else %}
 <small>Flößer Lädle · {{printer}}</small><h1>Aufträge</h1>
 <div class="layout"><aside>
+<section class="start"><small>Vom eigenen Gerät</small><h2>Direktdruck</h2>
+<a class="openjob" href="/direct">Dateien drucken →</a></section>
 {% if job %}
 <section class="start" {% if job.state=='open' %}data-refresh{% endif %}><small>Aktiver Auftrag · #{{job.id}}</small>
 <h2>{{job.customer or "Wartet auf Upload"}}</h2><a class="openjob" href="/orders/{{job.id}}">Auftrag öffnen →</a></section>
 {% else %}
-<section class="start"><small>Kundenservice</small><h2>Neuer Auftrag</h2><form method="post" action="/new">{{csrf()}}<button>＋ Druck starten</button></form></section>
+<section class="start"><small>Kundenservice</small><h2>Neuer Auftrag</h2><form method="post" action="/new">{{csrf()}}<button>＋ Kunden-QR erstellen</button></form></section>
 {% endif %}
 <section class="center"><h2>Kunden-WLAN · Printly</h2>
 <img src="/wifi.png" alt="WLAN-Code für Printly"><strong>http://printly.local</strong>
@@ -48,4 +50,3 @@
 <section id="empty" {% if jobs %}hidden{% endif %}><h2>Keine Aufträge</h2><p>Hier erscheinen Druck- und Scanaufträge der letzten 24 Stunden.</p></section>
 </div></div>
 {% endif %}{% endblock %}
-
