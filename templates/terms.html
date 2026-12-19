@@ -1,12 +1,16 @@
 {% macro notice(kind, job=none) %}
 <div class="terms">
-<h2>Datenverarbeitung und Haftung</h2>
+<p><b>Löschung nach rund 24 Stunden ab Auftragserstellung{% if job %} · {{job.created|deletion_time}}{% endif %}</b></p>
+<details>
+<summary>Hinweise zur Datenverarbeitung</summary>
 <p>Das Flößer Lädle verarbeitet deine Dokumente, Dateinamen und Auftragsdaten lokal, um deinen {{kind}}auftrag auszuführen und bei Bedarf einen Nachdruck zu ermöglichen. Nur mit diesen Daten können wir den Auftrag bearbeiten. Unser Personal kann die Dateien dafür einsehen.</p>
 {% if kind=='Druck' and job %}<p>Das Hochladen speichert Dateien zunächst als Entwurf. Unbestätigte Entwürfe löscht Printly bei Abbruch, bei einem neuen Zugangscode oder nach Ablauf des Uploads (10 Minuten ab Auftragserstellung).</p>{% endif %}
-<p><b>Löschung nach rund 24 Stunden ab Auftragserstellung{% if job %} · {{job.created|deletion_time}}{% endif %}</b></p>
 <p>Printly löscht Auftragsdaten und Dokumente im laufenden Betrieb automatisch, bei einem Ausfall nach dem Neustart. Auch nach Abschluss bleibt ein Nachdruck bis dahin möglich. Für eine frühere Löschung sprich uns am Tresen an. Jeder neue Nachdruck hat eine eigene Frist. Die Frist gilt für Printly. Druckerwarteschlangen, Sicherungskopien und eigene Downloads werden separat verwaltet.</p>
-<p><b>Haftungsausschluss für Vorlagenfehler</b></p>
+</details>
+<details>
+<summary>Haftungsausschluss für Vorlagenfehler</summary>
 <p>Bitte prüfe deine Auswahl und bewahre die Originale auf. Für Fehler, die ausschließlich auf einer falschen Dateiauswahl oder mangelhaften Vorlage beruhen und die wir nicht zu vertreten haben, übernehmen wir keine Haftung. Deine gesetzlichen Rechte bleiben unberührt.</p>
+</details>
 </div>
 {% endmacro %}
 {% macro accept(counter=false) %}
