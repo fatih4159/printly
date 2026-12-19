@@ -105,7 +105,7 @@ table inet printly {{
 """)
     while True:
         job = json.loads((link/"desired").read_text()) if (link/"desired").exists() else {}
-        target = job.get("id") if job.get("until",0) > time.time() else None
+        target = (job.get("id"), job.get("key")) if job.get("until",0) > time.time() else None
         if current != target:
             status("starting")
             if current and not target:
@@ -116,7 +116,7 @@ table inet printly {{
             current = target
         if any(p.poll() is not None for p in children):
             raise RuntimeError("hostapd oder dnsmasq beendet")
-        status(str(current or "idle"))
+        status(job.get("status", str(current[0])) if current else "idle")
         time.sleep(1)
 except Exception:
     status("Fehler beim WLAN-Start. Portainer-Logs prüfen.")
