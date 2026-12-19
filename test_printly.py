@@ -75,3 +75,85 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.g.get(self.url,environ_overrides={"REMOTE_ADDR":"192.168.1.2"}).status_code,403)
         self.assertEqual(self.g.post(self.url,data=dict(token=self.token,file=(io.BytesIO(b"bad"),"x.pdf"))).status_code,400)
         self.assertEqual(self.g.get("http://captive.apple.com/hotspot-detect.html").location,self.url)
+
+    def setup_scan(self):
+        self.post("/delete/1")
+        for customer in ["A12", "B22"]:
+            self.post("/scans",customer=customer)
+        self.post("/scans/2/select")
+        with app.admin.app_context():
+            (app.link/"status").write_text(app.radio_id(app.active()))
+        self.assertIn(b"A12", self.a.get("/").data)
+        with app.admin.app_context():
+            self.scan = app.active()
+        self.fields = dict(generation=self.scan["token"],pages=0)
+        self.download = self.url+"download/2"
+
+    def add_page(self):
+        f = io.BytesIO()
+        Image.new("RGB",(300,400)).save(f,"PNG")
+        with patch("app.subprocess.run") as scanimage:
+            scanimage.return_value.stdout = f.getvalue()
+            result = self.post("/scans/2/append",source="device",**self.fields)
+            self.assertEqual(result.status_code,302)
+            scanimage.assert_called_once()
+        self.fields["pages"] += 1
+
+    def test_scan_download(self):
+        self.setup_scan()
+        self.assertEqual(self.post("/scans/3/select").status_code,409)
+        self.assertEqual(self.post("/scans/2/release",approve="yes",**self.fields).status_code,409)
+        self.add_page()
+        self.add_page()
+        pin = dict(pin=self.scan["pin"])
+        self.assertEqual(self.g.post(self.download,data=pin).status_code,403)
+        self.assertNotIn(self.scan["pin"].encode(),self.g.get(self.url).data)
+        self.assertEqual(self.post("/scans/2/release",approve="yes",**self.fields).status_code,302)
+        self.assertIn(b"PIN vom Tresen",self.g.get(self.url).data)
+        self.assertEqual(self.g.post(self.download,data={"pin":"x"}).status_code,403)
+        with self.g.post(self.download,data=pin) as response:
+            self.assertEqual(app.normalize(response.data)[1],2)
+        self.post("/scans/2/revoke",**self.fields)
+        self.assertEqual(self.g.post(self.download,data=pin).status_code,403)
+
+    def test_switch(self):
+        self.setup_scan()
+        self.add_page()
+        self.post("/scans/2/release",approve="yes",**self.fields)
+        self.post("/scans/2/pause",**self.fields)
+        self.post("/scans/3/select")
+        with app.admin.app_context():
+            (app.link/"status").write_text(app.radio_id(app.active()))
+        self.assertEqual(self.g.post(self.download,data=dict(pin=self.scan["pin"])).status_code,403)
+        self.assertEqual(self.post("/scans/2/append",source="device",**self.fields).status_code,409)
+        self.assertEqual(self.g.post(self.url,data=dict(token=self.scan["token"])).status_code,403)
+        with app.admin.app_context():
+            self.assertEqual(app.active()["customer"],"B22")
+            self.assertEqual(app.active()["pages"],0)
+
+    def test_lockout_and_expiry(self):
+        self.setup_scan()
+        self.add_page()
+        self.post("/scans/2/release",approve="yes",**self.fields)
+        for _ in range(5):
+            self.g.post(self.download,data=dict(pin="x"))
+        self.assertEqual(self.g.post(self.download,data=dict(pin=self.scan["pin"])).status_code,403)
+        with patch("app.now",return_value=app.now()+901):
+            self.assertEqual(self.a.get("/qr/2").status_code,404)
+            self.assertEqual(self.g.post(self.download,data=dict(pin=self.scan["pin"])).status_code,403)
+            self.post("/scans/2/select")
+            self.assertEqual(self.post("/scans/2/release",approve="yes",**self.fields).status_code,409)
+
+    def test_photo_import_and_delete(self):
+        self.setup_scan()
+        file = io.BytesIO()
+        Image.new("RGB",(200,300)).save(file,"JPEG")
+        file.seek(0)
+        self.assertEqual(self.post("/scans/2/append",file=(file,"camera.jpg"),**self.fields).status_code,302)
+        with self.a.get("/file/2") as response:
+            self.assertEqual(app.normalize(response.data)[1],1)
+        self.assertEqual(self.post("/print/2",copies=1,approve="yes").status_code,409)
+        self.post("/delete/2")
+        self.assertFalse(app.document(2).exists())
+        with app.admin.app_context():
+            self.assertIsNone(app.db().execute("SELECT id FROM scans WHERE id=2").fetchone())
