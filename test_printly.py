@@ -27,7 +27,7 @@ class Flow(unittest.TestCase):
         self.a.get("/")
         self.post("/new")
         (app.link/"status").write_text("1")
-        self.assertIn(b"/qr/1", self.a.get("/").data)
+        self.assertIn(b"/qr/1", self.a.get("/orders/1").data)
         page = self.g.get(self.url)
         self.token = re.search(rb'name="token" value="(.*?)"',page.data)[1].decode()
 
@@ -254,3 +254,36 @@ class Flow(unittest.TestCase):
             lp.return_value.stdout="ok"
             self.post("/print/1",copies=3,approve="yes",tariff="50:0")
             lp.assert_called_once()
+
+    def test_order_pages(self):
+        self.upload()
+        self.post("/scans",customer="A12")
+        overview = self.a.get("/").data
+        self.assertIn(b'href="/orders/1"',overview)
+        self.assertNotIn(b'<details class="order"',overview)
+        self.assertNotIn(b'action="/print/1"',overview)
+        self.assertIn(b'action="/print/1"',self.a.get("/orders/1").data)
+        self.assertNotIn(b"photo.png",self.a.get("/orders/2").data)
+        self.assertEqual(self.a.get("/orders/999").status_code,404)
+        self.assertEqual(app.admin.test_client().get("/orders/1").status_code,302)
+        self.post("/prices",print_first="0,50",print_next="0,20",scan_first="0,25",scan_next="0")
+        with patch("app.subprocess.run") as lp:
+            lp.return_value.stdout="ok"
+            res=self.post("/print/1",copies=3,approve="yes",tariff="50:20")
+            self.assertEqual(res.location,"/orders/1")
+        self.post("/prices",print_first="1",print_next="1",scan_first="1",scan_next="1")
+        page=self.a.get("/orders/1").data
+        for num in (b"0,50",b"0,20",b"0,40",b"0,90"):
+            self.assertIn(num,page)
+
+    def test_scan_detail(self):
+        self.setup_scan()
+        self.add_page()
+        self.assertNotIn(b"/qr/2",self.a.get("/orders/3").data)
+        page=self.a.get("/orders/2").data
+        self.assertIn(b"/qr/2",page)
+        self.assertIn(b"0,25",page)
+        self.assertIn(b"/scans/2/release",page)
+        self.assertEqual(self.post("/scans/2/release",approve="yes",scan_rate="10:5",**self.fields).location,"/orders/2")
+        with app.admin.app_context():
+            self.assertEqual(app.active()["state"],"scan")
