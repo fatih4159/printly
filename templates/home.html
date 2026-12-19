@@ -1,28 +1,67 @@
 {% extends "base.html" %}
-{% block head %}{% if job and (not ready or job.state=="open") %}<script defer src="/static/live.js"></script>{% endif %}{% endblock %}
+{% block head %}<script defer src="/static/live.js"></script>{% endblock %}
 {% block body %}
-<small>{{printer}} · A4</small><h1>Drucken &amp; Scannen</h1>
+{% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="danger">{{text}}</button></form>{% endmacro %}
 {% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
-{% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="plain">{{text}}</button></form>{% endmacro %}
+{% if prices %}
+<small>Verwaltung / Abrechnung</small><h1>Preise</h1>
+<form action="/prices" method="post">{{csrf()}}
+{% for key,title in [('print','Drucken'),('scan','Scannen')] %}
+<section><h2>{{title}}</h2><div class="pair">
+{% for suffix,label in [('_first','Erste Seite'),('_next','Jede weitere')] %}
+{% set k=key+suffix %}<label>{{label}} (€)<input name="{{k}}" inputmode="decimal" placeholder="Offen" maxlength="7" value="{{(rates[k]|euro).split(' ')[0] if rates[k]!=none else ''}}" {% if k!='print_next' %}required{% endif %}></label>
+{% endfor %}</div></section>{% endfor %}
+<p>Die erste Seite zählt einmal pro Auftrag. Weitere Exemplare zählen mit allen Seiten. Für einen Pauschalpreis trägst du bei „Jede weitere“ 0,00 ein.</p>
+<button>Preise speichern</button></form>
+{% else %}
+<small>Flößer Lädle · {{printer}}</small><h1>Aufträge</h1>
+<div class="layout"><aside>
 {% if job %}
-<section class="center"><small>Auftrag #{{job.id}} · noch {{(left+59)//60}} Min.</small>
-{% if ready %}<h2>Scannen &amp; verbinden</h2>
-<img src="/qr/{{job.id}}" alt="WLAN QR-Code">
-<b>Printly-{{job.id}}</b><p>WLAN-Beitritt bestätigen und ohne Internet verbunden bleiben. Falls die Seite fehlt, im Browser <b>http://10.77.0.1</b> öffnen.</p>
+<section class="center" {% if not ready or job.state=="open" %}data-refresh{% endif %}><small>#{{job.id}} · noch {{(left+59)//60}} Min.</small>
+{% if ready %}<h2>Mit WLAN verbinden</h2><img src="/qr/{{job.id}}" alt="WLAN QR-Code">
+<b>Printly-{{job.id}}</b><p>QR-Code scannen und im WLAN bleiben. Im Browser öffnen</p>
+<strong>http://printly.local</strong><details><summary>Verbindungshilfe</summary>Ohne Internet verbunden bleiben. Alternativ http://10.77.0.1 öffnen.</details>
 {% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
 {% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
-{% else %}<form method="post" action="/new">{{csrf()}}<button>＋ Neuer Druckauftrag</button></form>{% endif %}
 {% include "scans.html" %}
-<h2>Druckaufträge</h2>
-{% for j in jobs %}<section><small>#{{j.id}} · {{j.pages}} Seite(n) · {{(j.size/1048576)|round(2)}} MB</small>
-<h2>{{dict(review="Zur Freigabe",sending="Übergabe läuft",sent="An CUPS übergeben",unknown="Druckstatus unklar")[j.state]}}</h2>
+{% else %}
+<section class="start"><small>Kundenservice</small><h2>Neuer Auftrag</h2><form method="post" action="/new">{{csrf()}}<button>＋ Druck starten</button></form></section>
+{% endif %}
+<section><h2>Scan vormerken</h2>
+<form method="post" action="/scans">{{csrf()}}<label>Kunde oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
+<button class="sub">＋ Scan anlegen</button></form>
+<form method="post" action="/devices">{{csrf()}}<button class="plain">Scanner suchen</button></form></section>
+{% if rates.print_next==none %}<p><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>{% endif %}
+</aside>
+<div class="queue">
+{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="An CUPS übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
+<div class="filters"><button data-filter="all" aria-pressed="true">Alle · {{jobs|length}}</button><button data-filter="print">Druck</button><button data-filter="scan">Scan</button></div>
+<input type="search" aria-label="Aufträge durchsuchen" placeholder="Nummer, Kunde oder Datei suchen">
+{% for j in jobs %}
+<details class="order" data-kind="{{j.kind}}" {% if j.state=='review' and loop.first %}open{% endif %}>
+<summary><div class="row"><small>#{{j.id}} · {{'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
+<div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b><strong>{{j.amount|euro}}</strong></div>
+<small>{{j.pages or 0}} Seiten{% if j.copies %} × {{j.copies}} Ex. · {{'Querformat' if j.orientation=='landscape' else 'Hochformat' if j.orientation else 'PDF'}}{% endif %} · {{j.files|length if j.files else '–' if j.pages else 0}} Dateien {% if j.size %}· {{(j.size/1048576)|round(2)}} MB{% endif %} ⌄</small></summary>
+<div class="body">
+{% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
+{% if j.pages and j.state in ['review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
 {% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
-{% if j.state in ['review','unknown'] %}<a href="/file/{{j.id}}">PDF herunterladen ↗</a>{% endif %}
-{% if j.state=='review' %}<form method="post" action="/print/{{j.id}}">{{csrf()}}
+{% if j.state=='review' %}
+<form method="post" action="/print/{{j.id}}" data-pages="{{j.pages}}" data-first="{{rates.print_first}}" data-next="{{rates.print_next if rates.print_next!=none else ''}}">{{csrf()}}
+<fieldset><legend>Ausrichtung · A4</legend><div class="pair">
+<label><input type="radio" name="orientation" value="portrait" checked> Hochformat</label>
+<label><input type="radio" name="orientation" value="landscape"> Querformat</label></div></fieldset>
 <label>Exemplare<input type="number" name="copies" min="1" max="20" value="1" required></label>
-<label><input name="approve" type="checkbox" value="yes" required> Druck freigeben</label>
+<output>{{j.amount|euro}}</output>
+<label><input type="checkbox" name="approve" value="yes" required> Druck freigeben</label>
 <button>Drucken</button></form>
-{% elif j.state=='unknown' %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>CUPS geprüft · Freigabe zurücksetzen</button></form>{% endif %}
-{% if j.state!='sending' %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,'Endgültig löschen')}}</details>{% endif %}</section>
-{% else %}<section><b>Keine Dateien vorhanden</b><p>Starte einen Auftrag, um den WLAN-Code für deinen Kunden anzuzeigen.</p></section>{% endfor %}
-{% endblock %}
+{% elif j.state=="waiting" %}
+{% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
+{% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>CUPS geprüft · Freigabe zurücksetzen</button></form>
+{% elif j.state=="sent" %}<p>Die PDF wurde nach der Übergabe gelöscht.</p>{% endif %}
+{% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
+</div></details>
+{% endfor %}
+<section id="empty" {% if jobs %}hidden{% endif %}><h2>Keine Aufträge</h2><p>Hier erscheinen Druck- und Scanaufträge der letzten 24 Stunden.</p></section>
+</div></div>
+{% endif %}{% endblock %}
