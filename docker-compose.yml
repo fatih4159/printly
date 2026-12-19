@@ -11,10 +11,10 @@ services:
       ADMIN_INTERFACE: ${ADMIN_INTERFACE:-eth0}
       WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Passwort setzen}
-      PRINTER: ${PRINTER:?CUPS Warteschlange setzen}
+      PRINTER: "${PRINTER:-}"
       CUPS_SERVER: /run/cups/cups.sock
       SCAN_DEVICE: ${SCAN_DEVICE:-}
-    group_add: ["${SCANNER_GID:-46}"]
+    group_add: ["${SCANNER_GID:-46}", "${PRINTER_GID:-7}"]
     device_cgroup_rules: ["c 189:* rw"]
     volumes:
       - jobs:/data
