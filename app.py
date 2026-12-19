@@ -29,9 +29,11 @@ admin.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Stric
 guest.config["MAX_CONTENT_LENGTH"] = 21 * 1024**2
 root = Path(os.getenv("DATA", "/data"))
 link = Path(os.getenv("LINK", "/link"))
-password = os.environ["ADMIN_PASSWORD"]
-if len(password) < 12:
-    raise ValueError("Mindestens 12 Zeichen für ADMIN_PASSWORD")
+admin_pin = os.environ.get("ADMIN_PIN", "")
+if not re.fullmatch(r"[0-9]{4}", admin_pin):
+    raise ValueError("ADMIN_PIN in Portainer muss genau vier Ziffern enthalten.")
+LOGIN_WINDOW = 15 * 60
+LOGIN_LIMIT = 5
 printer = os.getenv("PRINTER","")
 Image.MAX_IMAGE_PIXELS = 24000000
 
@@ -109,7 +111,7 @@ def cleanup():
             WHERE state IN ('scan','released') AND id IN
             (SELECT id FROM scans WHERE started<=?)""",(now()-900,))
         c.execute("DELETE FROM jobs WHERE created<=? AND state!='sending'", (now()-86400,))
-        c.execute("DELETE FROM failures WHERE ts<=?", (now()-60,))
+        c.execute("DELETE FROM failures WHERE ts<=?", (now()-LOGIN_WINDOW,))
 
 
 @admin.after_request
@@ -138,15 +140,20 @@ def login():
     if request.method == "POST":
         with db() as c:
             c.execute("BEGIN IMMEDIATE")
-            if c.execute("SELECT COUNT(*) FROM failures").fetchone()[0] >= 8:
-                return render_template("login.html", error="Bitte eine Minute warten."), 429
-            if secrets.compare_digest(request.form.get("password","").encode(), password.encode()):
+            failures, oldest = c.execute("SELECT COUNT(*),MIN(ts) FROM failures").fetchone()
+            if failures >= LOGIN_LIMIT:
+                wait = max(1, oldest + LOGIN_WINDOW - now())
+                return (render_template("login.html", error=f"Zu viele Fehlversuche. Bitte in {(wait+59)//60} Min. erneut versuchen."),
+                        429, {"Retry-After":str(wait)})
+            entered = request.form.get("pin","")
+            if re.fullmatch(r"[0-9]{4}", entered) and secrets.compare_digest(entered, admin_pin):
+                c.execute("DELETE FROM failures")
                 session.clear()
                 session.permanent = True
                 session["ok"] = True
                 return redirect("/")
             c.execute("INSERT INTO failures VALUES(?)", (now(),))
-        return render_template("login.html", error="Passwort stimmt nicht."), 401
+        return render_template("login.html", error="Die vierstellige PIN stimmt nicht."), 401
     return render_template("login.html")
 
 
