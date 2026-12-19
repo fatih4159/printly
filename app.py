@@ -272,7 +272,8 @@ def home(order_id=None):
             ("WHERE j.id=? " if args else "") + "ORDER BY j.id DESC",args):
         item = dict(row)
         kind = "scan" if row["customer"] else "print"
-        item.update(kind=kind,files=entries.get(row["id"],[]),
+        item.update(expires=datetime.fromtimestamp(row["created"]+86400,ZoneInfo("Europe/Berlin")).strftime("%d.%m. um %H:%M"),
+                    kind=kind,files=entries.get(row["id"],[]),
                     stamp=datetime.fromtimestamp(row["created"],ZoneInfo("Europe/Berlin")).strftime("%d.%m. · %H:%M"))
         if row["state"] in ("review","scan","waiting"):
             item.update(first_page=tariff[kind+"_first"],next_page=tariff[kind+"_next"],
@@ -326,9 +327,37 @@ def document(i):
 
 @admin.get("/file/<int:i>")
 def preview(i):
-    if not document(i).is_file() or not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('sent','review','unknown','scan','released','waiting') AND pages>0", (i,)).fetchone():
+    if not document(i).is_file() or not db().execute("SELECT 1 FROM jobs WHERE id=? AND state IN ('completed','sent','review','unknown','scan','released','waiting') AND pages>0", (i,)).fetchone():
         abort(404)
     return send_file(document(i), as_attachment=True, download_name=f"Printly-{i}.pdf")
+
+
+@admin.post("/orders/<int:i>/complete")
+def complete(i):
+    with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        row = c.execute("SELECT state,pages,token FROM jobs WHERE id=?", (i,)).fetchone()
+        if not row:
+            abort(404)
+        if row["state"]=="completed":
+            return redirect(f"/orders/{i}",303)
+        if (row["state"] not in ("sent","review","scan","released","waiting")
+                or not row["pages"] or not document(i).is_file()
+                or request.form.get("state")!=row["state"]
+                or request.form.get("pages",type=int)!=row["pages"]
+                or (row["token"] and request.form.get("generation")!=row["token"])):
+            flash("Auftrag geändert oder noch nicht bereit. Bitte erneut prüfen.")
+            return redirect(f"/orders/{i}",303)
+        if row["state"] in ("scan","waiting"):
+            snapshot(c,i,"scan",1,None)
+        elif row["state"]=="review":
+            snapshot(c,i,"print",1,None)
+            c.execute("UPDATE jobs SET receipt='Ohne Druck abgeschlossen' WHERE id=?",(i,))
+        c.execute("UPDATE jobs SET state='completed',token=NULL,key=NULL WHERE id=?",(i,))
+        c.execute("UPDATE scans SET pin=NULL WHERE id=?",(i,))
+        c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
+    flash(f"Auftrag #{i} abgeschlossen. Die Dokumente bleiben bis zur regulären Löschung verfügbar.")
+    return redirect("/",303)
 
 
 @admin.post("/delete/<int:i>")
@@ -536,7 +565,7 @@ def direct():
 @admin.post("/scans/<int:i>/print-copy")
 def print_scan(i):
     row = db().execute("""SELECT pages,state FROM jobs JOIN scans USING(id)
-        WHERE id=? AND state IN ('scan','released','waiting') AND pages>0""",(i,)).fetchone()
+        WHERE id=? AND state IN ('completed','scan','released','waiting') AND pages>0""",(i,)).fetchone()
     if not row or not document(i).is_file():
         abort(404)
     if row["pages"]!=request.form.get("pages",type=int):
@@ -546,7 +575,7 @@ def print_scan(i):
     if choice=="all":
         return create_direct(document(i).read_bytes(),[(f"Scan #{i}.pdf",row["pages"])])
     plan = groups(i,row["pages"])
-    if row["state"]!="released" or choice not in {str(n+1) for n in range(len(plan))}:
+    if row["state"] not in ("released","completed") or choice not in {str(n+1) for n in range(len(plan))}:
         abort(400)
     pages = plan[int(choice)-1]
     if request.form.get("plan") != json.dumps(plan):
@@ -635,7 +664,8 @@ def upload():
 
 @admin.post("/orders/<int:i>/reprint")
 def reprint(i):
-    row = db().execute("SELECT pages FROM jobs WHERE id=? AND state='sent'",(i,)).fetchone()
+    row = db().execute("""SELECT pages FROM jobs WHERE id=? AND state IN ('sent','completed')
+                         AND NOT EXISTS (SELECT 1 FROM scans WHERE scans.id=jobs.id)""",(i,)).fetchone()
     if not row or not document(i).is_file():
         abort(404)
     entries = [(r["name"],r["pages"]) for r in db().execute(
