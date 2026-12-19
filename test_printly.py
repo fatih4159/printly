@@ -453,3 +453,35 @@ class Flow(unittest.TestCase):
         with app.admin.app_context():
             self.assertFalse(app.draft_rows(1))
         self.assertEqual(self.stage("late.png").status_code,403)
+
+    def test_completed_reprint(self):
+        self.upload()
+        with patch("app.subprocess.run") as lp:
+            lp.return_value.stdout="Print-1"
+            self.post("/print/1",copies=2,approve="yes")
+            self.assertEqual(self.post("/orders/1/complete",state="sent",pages=1).location,"/")
+            self.assertIn(b"Abgeschlossen",self.a.get("/orders/1").data)
+            self.assertEqual(self.post("/orders/1/reprint",entry="0").location,"/orders/2")
+            lp.assert_called_once()
+        self.assertEqual(app.document(1).read_bytes(),app.document(2).read_bytes())
+        with app.admin.app_context():
+            self.assertEqual(app.db().execute("SELECT copies FROM totals WHERE job=1").fetchone()[0],2)
+        with patch("app.now",return_value=app.now()+86401):
+            self.assertEqual(self.a.get("/orders/1").status_code,404)
+            self.assertFalse(app.document(1).exists())
+
+    def test_closed_scan(self):
+        self.setup_scan()
+        self.add_page()
+        self.add_page()
+        self.post("/scans/2/release",approve="yes",bundle=["1","2"],**self.fields)
+        self.assertIn(b"Auftrag abschlie",self.a.get("/orders/2").data)
+        self.post("/orders/2/complete",state="released",**self.fields)
+        with app.admin.app_context():
+            self.assertIsNone(app.active())
+        self.assertEqual(self.g.post(self.download,data=dict(pin=self.scan["pin"])).status_code,403)
+        self.assertEqual(self.post("/orders/2/reprint",entry="0").status_code,404)
+        self.assertEqual(self.post("/scans/2/print-copy",pages=2,part="1",plan="[[1], [2]]").location,"/orders/4")
+        self.assertTrue(app.document(2).exists())
+        self.post("/delete/2")
+        self.assertFalse(app.document(2).exists())
