@@ -19,7 +19,7 @@
 <p>Auf <b>printly.local</b> eingeben.</p>{% endif %}
 <img src="/qr/{{job.id}}" alt="Auftragscode für Auftrag {{job.id}}">
 <details><summary>Zugang erneuern</summary>
-<p>Der alte Code, der QR-Code und bestehende Kundensitzungen werden ungültig.</p>
+<p>Der alte Code, der QR-Code und bestehende Kundensitzungen werden ungültig. Unbestätigte Uploads werden gelöscht.</p>
 <form method="post" action="/orders/{{job.id}}/renew-code">{{csrf()}}
 <input type="hidden" name="generation" value="{{job.token}}">
 <button>Neuen Kundencode erzeugen</button></form></details>
@@ -30,7 +30,7 @@
 {% if j.pages %}<p>{{j.pages}} {{'Seite' if j.pages==1 else 'Seiten'}} · {{((j.size or 0)/1048576)|round(2)}} MB</p>
 {% else %}<p>Noch keine Dateien vorhanden.</p>{% endif %}
 {% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
-{% if j.pages and j.state in ['review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
+{% if retained and j.pages and j.state in ['sent','review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
 {% if j.customer and j.pages %}
 <form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
 <input type="hidden" name="pages" value="{{j.pages}}">
@@ -65,7 +65,13 @@
 {% elif j.state=="waiting" %}
 {% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
 {% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>Drucker geprüft · Freigabe zurücksetzen</button></form>
-{% elif j.state=="sent" %}<p>Die PDF wurde nach der Übergabe gelöscht.</p>{% endif %}
+{% elif j.state=="sent" %}{% if retained %}
+<h2>Nachdruck</h2><form method="post" action="/orders/{{j.id}}/reprint">{{csrf()}}
+{% for f in j.files %}<label><input type="checkbox" name="entry" value="{{loop.index0}}" checked> {{f.name}} · {{f.pages}} S.</label>
+{% else %}<input type="hidden" name="entry" value="0">{% endfor %}
+<p>Die Auswahl öffnet einen neuen Druckauftrag mit aktuellen Preisen. Erst nach Freigabe wird gedruckt.</p>
+<button>Erneut drucken →</button></form>
+{% else %}<p>Die PDF ist nicht mehr verfügbar.</p>{% endif %}{% endif %}
 {% if j.state not in ['sending','open','scan','released'] %}<details><summary>Auftrag entfernen</summary>{{remove(j.id,"Endgültig löschen")}}</details>{% endif %}
 </section>{% endif %}
 </div></div>{% endblock %}
