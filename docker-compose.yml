@@ -10,7 +10,7 @@ services:
       ADMIN_IP: ${ADMIN_IP:-auto}
       ADMIN_INTERFACE: ${ADMIN_INTERFACE:-eth0}
       WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Passwort setzen}
+      ADMIN_PIN: "${ADMIN_PIN:?Vierstellige Admin-PIN setzen}"
       PRINTER: "${PRINTER:-}"
       CUPS_SERVER: /run/cups/cups.sock
       SCAN_DEVICE: ${SCAN_DEVICE:-}
