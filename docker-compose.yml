@@ -1,0 +1,39 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+    network_mode: host
+    restart: unless-stopped
+    init: true
+    environment:
+      ADMIN_IP: ${ADMIN_IP:?LAN-IP des Pi setzen}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Passwort setzen}
+      PRINTER: ${PRINTER:?CUPS Warteschlange setzen}
+      CUPS_SERVER: /run/cups/cups.sock
+    volumes:
+      - jobs:/data
+      - control:/link
+      - /run/cups:/run/cups:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+  radio:
+    build:
+      context: .
+      target: radio
+    depends_on: [web]
+    network_mode: host
+    restart: unless-stopped
+    stop_grace_period: 35s
+    cap_add: [NET_ADMIN]
+    environment:
+      WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}
+      COUNTRY: ${COUNTRY:-DE}
+    volumes:
+      - control:/link
+      - /run/dbus/system_bus_socket:/run/dbus/system_bus_socket
+    tmpfs:
+      - /run/printly
+volumes:
+  jobs:
+  control:
