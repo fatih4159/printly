@@ -31,17 +31,3 @@
 <details><summary>Auftrag abschließen</summary>{{remove(job.id,"Scan und Kundendaten löschen")}}</details>
 </section>
 {% endif %}
-<h2>Scannen</h2>
-<section>
-<form method="post" action="/scans">{{csrf()}}
-<label>Kundenname oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
-<button>＋ Kunde vormerken</button></form>
-<form method="post" action="/devices">{{csrf()}}<button class="plain">Scanner suchen</button></form>
-</section>
-{% for s in waiting %}
-<section><small>Scan #{{s.id}} · {{s.pages or 0}} Seite(n)</small><h2>{{s.customer}}</h2>
-{% if not job %}
-<form action="/scans/{{s.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>
-{% else %}<p>Zum Auswählen laufenden Auftrag pausieren oder beenden.</p>{% endif %}
-<details><summary>Entfernen</summary>{{remove(s.id,'Endgültig löschen')}}</details></section>
-{% endfor %}
