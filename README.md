@@ -17,14 +17,15 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 
 | Variable | Wert |
 |---|---|
-| ADMIN_IP | Feste LAN-IP des Pi, z. B. 192.168.178.40 |
+| ADMIN_IP | `auto` (Standard) oder eine dem Pi tatsächlich zugewiesene IP |
+| ADMIN_INTERFACE | Verwaltungsanschluss für auto, standardmäßig `eth0` |
 | ADMIN_PASSWORD | Eigenes zufälliges Passwort mit mindestens 12 Zeichen |
 | PRINTER | Exakter CUPS-Name, z. B. Brother_DCP_7030 |
 | WIFI_INTERFACE | Freier Adapter, standardmäßig wlan0 |
 | COUNTRY | WLAN-Land, standardmäßig DE |
 
 4. **Deploy the stack** wählen. Dann unter Containers die Logs von web und radio prüfen.
-5. Im vertrauenswürdigen LAN `http://<ADMIN_IP>:8787` öffnen und mit dem Admin-Passwort anmelden. Für Updates in Portainer einen erneuten Build aus dem aktuellen Repository auslösen.
+5. Im vertrauenswürdigen LAN die im web-Log unter Printly Admin angezeigte Adresse öffnen und mit dem Admin-Passwort anmelden. Für Updates in Portainer einen erneuten Build aus dem aktuellen Repository auslösen.
 
 ## Erster Auftrag und Funktionstest
 
@@ -65,3 +66,9 @@ Der Webcontainer enthält SANE und scanimage. CUPS übernimmt nur das Drucken. U
 Der Stack bindet /dev/bus/usb ein und erlaubt USB-Geräte der Major-Nummer 189. Der Prozess läuft als UID 10001, die Host-Dateirechte gelten weiterhin. Bei ausschließlicher Kamera- oder Dateinutzung können USB-Mount, group_add und device_cgroup_rules entfallen. Kein privilegierter Container erforderlich.
 
 Beim Brother DCP-7030 ist die direkte USB-Funktion auf ARM nicht bestätigt. Der Stack enthält die Debian-SANE-Backends, keinen proprietären Brother-Treiber. Falls das Gerät nicht erkannt wird, sind Kamera und Import unabhängig davon verfügbar. Die PIN ist ein zusätzlicher Zugriffsschutz, die Übertragung bleibt lokales HTTP im WPA2-WLAN.
+
+## Startfehler „Cannot assign requested address“ (Errno 99)
+
+In Portainer unter Stacks → printly die bisherige ADMIN_IP auf `auto` ändern und ADMIN_INTERFACE auf den kabelgebundenen LAN-Adapter setzen (meist eth0). Stack mit neu gebauten Images aus Git aktualisieren. Bei bereits gesetzter IP bleibt diese bewusst verbindlich. Die Automatik verwendet die primäre private IPv4-Adresse des gewählten Adapters beim Start, schließt das Kundennetz aus und wartet bei fehlender Adresse. Bei einem späteren IP-Wechsel den Webcontainer neu starten. Für den Dauerbetrieb empfiehlt sich eine DHCP-Reservierung.
+
+Unter Containers → printly-web-1 → Logs die Zeile „Listening at“ mit Port 8787 prüfen. Port 8080 gehört zum Kundenportal. Bei weiterhin fehlender Adresse prüfen, ob der Pi per LAN verbunden ist und das Host-Netzwerk verwendet wird. Keine Portfreigabe im Router erforderlich.
