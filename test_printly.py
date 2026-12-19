@@ -44,7 +44,14 @@ class Flow(unittest.TestCase):
         f = io.BytesIO()
         Image.new("RGB",(200,300)).save(f,"PNG")
         f.seek(0)
-        return self.g.post(self.url,data=dict(token=self.token,file=(f,"photo.png")))
+        response = self.g.post(self.url,data=dict(token=self.token,file=(f,"photo.png")))
+        if response.status_code!=303:
+            return response
+        return self.confirm(self.url)
+
+    def confirm(self,url):
+        revision = re.search(rb'name="revision" value="([^"]+)"',self.g.get(url).data)[1].decode()
+        return self.g.post(url,data=dict(token=self.token,action="confirm",revision=revision))
 
     def test_flow(self):
         self.assertTrue(self.a.get("/qr/1").data.startswith(b"\x89PNG"))
@@ -60,7 +67,7 @@ class Flow(unittest.TestCase):
             self.assertEqual(self.post("/print/1",copies="2",approve="yes").status_code,409)
             lp.assert_called_once()
             self.assertEqual(lp.call_args.args[0][:5],["lp","-d","Test","-n","2"])
-        self.assertFalse(app.document(1).exists())
+        self.assertTrue(app.document(1).exists())
 
     def test_error(self):
         self.upload()
@@ -173,7 +180,8 @@ class Flow(unittest.TestCase):
         f = io.BytesIO()
         Image.new("RGB",(200,300)).save(f,"PNG")
         files = [(io.BytesIO(f.getvalue()),name) for name in ("Test.png","Blatt.png")]
-        self.assertEqual(self.g.post(url,data=dict(token=self.token,file=files)).status_code,200)
+        self.assertEqual(self.g.post(url,data=dict(token=self.token,file=files)).status_code,303)
+        self.assertEqual(self.confirm(url).status_code,200)
         page = self.a.get("/").data
         for expected in [b"Test.png",b"Blatt.png",b"0,70"]:
             self.assertIn(expected,page)
@@ -245,7 +253,7 @@ class Flow(unittest.TestCase):
         with patch("hardware.usb_devices",return_value={uri:("Brother","test.ppd")}),patch("hardware.subprocess.run",side_effect=fake) as run:
             self.post("/print/1",copies=2,approve="yes")
             self.assertEqual(run.call_count,2)
-        self.assertFalse(app.document(1).exists())
+        self.assertTrue(app.document(1).exists())
 
     def test_following_pages_and_stale_price(self):
         self.upload()
@@ -405,3 +413,43 @@ class Flow(unittest.TestCase):
         self.assertTrue(code.startswith("000"))
         self.assertEqual(self.g.post(self.url+"join",data={"code":code}).status_code,303)
         self.assertIn(b"Scan #2",self.g.get(self.url).data)
+
+    def stage(self,name):
+        f=io.BytesIO()
+        Image.new("RGB",(200,300)).save(f,"PNG")
+        f.seek(0)
+        return self.g.post(self.url,data=dict(token=self.token,file=(f,name)))
+
+    def test_batch_and_reprint(self):
+        for name in ("One.png","Two.png","Three.png"):
+            self.assertEqual(self.stage(name).status_code,303)
+        with app.admin.app_context():
+            self.assertEqual(app.active()["state"],"open")
+            self.assertEqual(len(app.draft_rows(1)),3)
+        self.assertFalse(app.document(1).exists())
+        self.assertEqual(self.post("/print/1",copies=1,approve="yes").status_code,409)
+        self.g.post(self.url,data=dict(token=self.token,action="remove",id=2))
+        self.assertEqual(self.g.post(self.url,data=dict(token=self.token,action="confirm",revision="1,2,3")).status_code,409)
+        self.assertEqual(self.confirm(self.url).status_code,200)
+        with app.admin.app_context():
+            self.assertFalse(app.draft_rows(1))
+        with patch("app.subprocess.run") as lp:
+            lp.return_value.stdout="ok"
+            self.post("/print/1",copies=1,approve="yes")
+            self.assertIn(b"Erneut drucken",self.a.get("/orders/1").data)
+            self.assertEqual(self.post("/orders/1/reprint",entry="1").location,"/orders/2")
+            self.assertEqual(self.post("/orders/1/reprint",entry=["0","1"]).location,"/orders/3")
+            lp.assert_called_once()
+        self.assertEqual(app.normalize(app.document(2).read_bytes())[1],1)
+        self.assertIn(b"Three.png",self.a.get("/orders/2").data)
+        self.assertEqual(app.normalize(app.document(3).read_bytes())[1],2)
+        self.post("/delete/1")
+        self.assertFalse(app.document(1).exists())
+        self.assertEqual(self.post("/orders/1/reprint",entry="0").status_code,404)
+
+    def test_discard_draft(self):
+        self.stage("secret.png")
+        self.post("/orders/1/renew-code",generation=self.token)
+        with app.admin.app_context():
+            self.assertFalse(app.draft_rows(1))
+        self.assertEqual(self.stage("late.png").status_code,403)
