@@ -19,6 +19,7 @@
 <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required><button>Zum Scan hinzufügen</button></form></details>
 {% if job.pages %}
 <form method="post" action="/scans/{{job.id}}/release">{{fields()}}
+<input type="hidden" name="scan_rate" value="{{rates.scan_first}}:{{rates.scan_next}}">
 <label><input name="approve" type="checkbox" value="yes" required> PDF für {{job.customer}} (#{{job.id}}) geprüft</label>
 <button>Download freigeben</button></form>
 {% endif %}
