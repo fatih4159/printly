@@ -1,4 +1,5 @@
 import os
+import hardware
 import re
 from decimal import Decimal
 from datetime import datetime
@@ -30,7 +31,7 @@ link = Path(os.getenv("LINK", "/link"))
 password = os.environ["ADMIN_PASSWORD"]
 if len(password) < 12:
     raise ValueError("Mindestens 12 Zeichen für ADMIN_PASSWORD")
-printer = os.environ["PRINTER"]
+printer = os.getenv("PRINTER","")
 Image.MAX_IMAGE_PIXELS = 24000000
 
 
@@ -45,6 +46,8 @@ def db():
             id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
         g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS equipment(
+            id INTEGER PRIMARY KEY, destination TEXT, scanner TEXT)""")
         g.db.execute("""CREATE TABLE IF NOT EXISTS tariffs(
             id INTEGER PRIMARY KEY, print_first INTEGER, print_next INTEGER,
             scan_first INTEGER, scan_next INTEGER)""")
@@ -213,7 +216,9 @@ def home():
         if row["state"] in ("review","scan","waiting"):
             item["amount"] = price(tariff,kind,row["pages"])
         jobs.append(item)
-    return render_template("home.html", jobs=jobs, job=job, ready=ready, printer=printer,
+    target, scanner = equipment()
+    return render_template("home.html", jobs=jobs, job=job, ready=ready, printer=target_label(target),target=target,
+                           scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
                            prices=request.args.get("view")=="prices")
 
@@ -269,19 +274,29 @@ def submit(i):
     copies = request.form.get("copies", type=int)
     if not copies or not 1 <= copies <= 20 or request.form.get("approve") != "yes":
         abort(400)
+    target, _ = equipment()
+    if not target:
+        flash("Bitte unter Geräte einen Drucker auswählen.")
+        return redirect("/devices")
+    if request.form.get("target",target) != target:
+        flash("Der Drucker wurde gewechselt. Bitte das neue Ziel prüfen.")
+        return redirect("/")
     with db() as c:
         if not c.execute("UPDATE jobs SET state='sending' WHERE id=? AND state='review'", (i,)).rowcount:
             abort(409)
         snapshot(c, i, "print", copies, orientation)
     try:
-        p = subprocess.run(["lp", "-d", printer, "-n", str(copies), "-o", "media=A4",
-                            "-o", "orientation-requested=" + ("4" if orientation == "landscape" else "3"),
-                            "-o", "fit-to-page",
-                            "-t", f"Printly-{i}", str(document(i))],
-                           capture_output=True, timeout=30, check=True, text=True)
-        result = ("sent", p.stdout.strip()[:160], i)
+        if target.startswith("usb://"):
+            result = ("sent",hardware.print_usb(target,document(i),i,copies,orientation),i)
+        else:
+            p = subprocess.run(["lp", "-d", target[5:], "-n", str(copies), "-o", "media=A4",
+                                "-o", "orientation-requested=" + ("4" if orientation == "landscape" else "3"),
+                                "-o", "fit-to-page",
+                                "-t", f"Printly-{i}", str(document(i))],
+                               capture_output=True, timeout=30, check=True, text=True)
+            result = ("sent", p.stdout.strip()[:160], i)
     except (OSError, subprocess.SubprocessError, UnicodeError):
-        result = ("unknown", "CUPS prüfen, bevor du erneut freigibst.", i)
+        result = ("unknown", target_label(target)+" prüfen, bevor du erneut freigibst.", i)
     with db() as c:
         c.execute("UPDATE jobs SET state=?,receipt=? WHERE id=?", result)
     if result[0] == "sent":
@@ -438,7 +453,7 @@ def manage_scan(i, action):
 
 def read_scanner():
     command = ["scanimage","--format=png","--resolution","300"]
-    device = os.getenv("SCAN_DEVICE")
+    _, device = equipment()
     if device:
         command.extend(["--device-name",device])
     result = subprocess.run(command, timeout=90, check=True, capture_output=True)
@@ -448,14 +463,41 @@ def read_scanner():
         return buf.getvalue()
 
 
-@admin.post("/devices")
+def equipment():
+    row = db().execute("SELECT destination,scanner FROM equipment WHERE id=1").fetchone()
+    if row:
+        return tuple(row)
+    return ("cups:"+printer if printer else "",os.getenv("SCAN_DEVICE",""))
+
+
+def target_label(target):
+    if target.startswith("usb://"):
+        return "USB · "+hardware.unquote(target[6:].split("?")[0]).replace("/"," ")
+    return "CUPS · "+target[5:] if target else "Kein Drucker gewählt"
+
+
+@admin.route("/devices",methods=["GET","POST"])
 def devices():
-    try:
-        out = subprocess.run(["scanimage","-L"],timeout=25,capture_output=True,text=True,check=True)
-        flash(out.stdout.strip()[:500] or "Kein Scanner gefunden.")
-    except (OSError, subprocess.SubprocessError):
-        flash("Scanner nicht erreichbar. USB-Zugriff und SANE-Treiber prüfen.")
-    return redirect("/")
+    if request.method=="POST" and request.form.get("action")=="reset":
+        with db() as c:
+            c.execute("DELETE FROM equipment")
+        flash("Portainer-Vorgaben wiederhergestellt.")
+        return redirect("/devices")
+    current, scanner = equipment()
+    printers, scanners, notes = hardware.discover()
+    if request.method=="POST" and request.form.get("action")=="save":
+        destination = request.form.get("destination","")
+        device = request.form.get("scanner","")
+        if ((destination and destination != current and destination not in printers) or
+                (device and device != scanner and device not in scanners)):
+            flash("Gerät nicht mehr verfügbar. Auswahl prüfen und erneut speichern.")
+        else:
+            with db() as c:
+                c.execute("INSERT OR REPLACE INTO equipment VALUES(1,?,?)",(destination,device))
+            flash("Geräte gespeichert.")
+            return redirect("/")
+    return render_template("devices.html",current=current,scanner=scanner,printers=printers,
+                           scanners=scanners,notes=notes,label=target_label(current))
 
 
 @admin.post("/scans/<int:i>/append")
@@ -464,6 +506,9 @@ def append_scan(i):
     if job["state"] != "scan":
         abort(409)
     source = request.form.get("source")
+    if source=="device" and "scanner" in request.form and request.form["scanner"] != (equipment()[1] or "Automatisch"):
+        flash("Der Scanner wurde gewechselt. Bitte die Auswahl prüfen.")
+        return redirect("/")
     if source != "device" and not request.files.get("file"):
         abort(400)
     try:
