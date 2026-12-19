@@ -27,7 +27,7 @@
 {% endif %}
 <section class="center"><h2>Kunden-WLAN · Printly</h2>
 <img src="/wifi.png" alt="WLAN-Code für Printly"><strong>http://printly.local</strong>
-<p>Einmal verbinden, dann den Auftrag im Browser scannen.</p>
+<p>Verbinden und den vierstelligen Kundencode eingeben oder den Auftrag scannen.</p>
 {% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}</section>
 <section><h2>Scan vormerken</h2>
 <form method="post" action="/scans">{{csrf()}}<label>Kunde oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
