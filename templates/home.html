@@ -36,11 +36,11 @@
 <p data-missing {% if rates.print_next!=none %}hidden{% endif %}><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>
 </aside>
 <div class="queue">
-{% set states=dict(open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
-<div class="filters"><button data-filter="all" aria-pressed="true">Alle · {{jobs|length}}</button><button data-filter="print">Druck</button><button data-filter="scan">Scan</button></div>
+{% set states=dict(completed="Abgeschlossen",open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
+<div class="filters"><button data-filter="all" aria-pressed="true">Alle · {{jobs|length}}</button><button data-filter="print">Druck</button><button data-filter="scan">Scan</button><button data-filter="completed">Abgeschlossen</button></div>
 <input type="search" aria-label="Aufträge durchsuchen" placeholder="Nummer, Kunde oder Datei suchen">
 {% for j in jobs %}
-<a class="order" data-kind="{{j.kind}}" href="/orders/{{j.id}}">
+<a class="order" data-kind="{{j.kind}}" data-state="{{j.state}}" href="/orders/{{j.id}}">
 <div class="row"><small>#{{j.id}} · {{'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
 <div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b>
 <strong {% if j.pages and j.state in ["scan","waiting","review"] %}data-live-units="{{j.units}}"{% endif %}>{{j.amount|euro if j.amount!=none else ('Preis offen' if j.pages else '–')}}</strong></div>
