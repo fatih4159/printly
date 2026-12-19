@@ -1,7 +1,8 @@
 {% extends "base.html" %}
-{% block head %}{% if job %}<script defer src="/static/live.js"></script>{% endif %}{% endblock %}
+{% block head %}{% if job and (not ready or job.state=="open") %}<script defer src="/static/live.js"></script>{% endif %}{% endblock %}
 {% block body %}
-<small>{{printer}} · A4</small><h1>Druckaufträge</h1>
+<small>{{printer}} · A4</small><h1>Drucken &amp; Scannen</h1>
+{% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
 {% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="plain">{{text}}</button></form>{% endmacro %}
 {% if job %}
 <section class="center"><small>Auftrag #{{job.id}} · noch {{(left+59)//60}} Min.</small>
@@ -9,9 +10,10 @@
 <img src="/qr/{{job.id}}" alt="WLAN QR-Code">
 <b>Printly-{{job.id}}</b><p>WLAN-Beitritt bestätigen und ohne Internet verbunden bleiben. Falls die Seite fehlt, im Browser <b>http://10.77.0.1</b> öffnen.</p>
 {% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
-{{remove(job.id,'Upload abbrechen')}}</section>
-{% else %}<form method="post" action="/new">{{csrf()}}<button>＋ Neuer Auftrag</button></form>{% endif %}
-<h2>Warteschlange</h2>
+{% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
+{% else %}<form method="post" action="/new">{{csrf()}}<button>＋ Neuer Druckauftrag</button></form>{% endif %}
+{% include "scans.html" %}
+<h2>Druckaufträge</h2>
 {% for j in jobs %}<section><small>#{{j.id}} · {{j.pages}} Seite(n) · {{(j.size/1048576)|round(2)}} MB</small>
 <h2>{{dict(review="Zur Freigabe",sending="Übergabe läuft",sent="An CUPS übergeben",unknown="Druckstatus unklar")[j.state]}}</h2>
 {% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
