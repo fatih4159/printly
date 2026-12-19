@@ -8,6 +8,6 @@
 <label>Dateien auswählen<input type="file" multiple name="file" accept=".pdf,.jpg,.jpeg,.png" required></label>
 {% if error %}<p role="alert">{{error}}</p>{% endif %}
 <button>Dateien hochladen ↑</button></form>
-<p>Dein Dokument bleibt auf dem lokalen System. Nach der Freigabe übernimmt der Druckdienst CUPS den Auftrag.</p>
+<p>Dein Dokument bleibt auf dem lokalen System. Nach der Freigabe wird der Auftrag an den Drucker gesendet.</p>
 {% else %}<h1>Upload geschlossen</h1><p>Bitte frag am Tresen nach einem neuen QR-Code.</p>{% endif %}</section>
 {% endblock %}
