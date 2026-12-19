@@ -4,5 +4,5 @@
 {% block head %}{% endblock %}
 <body><main {% if session.ok and not prices %}class="wide"{% endif %}><header><strong><span>▤</span> Printly</strong>
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
-{% if session.ok %}<nav><a href="/">Aufträge</a><a href="/?view=prices">Preise</a></nav><form method="post" action="/logout">{{csrf()}}<button class="plain">Abmelden</button></form>{% else %}<small>Druckservice</small>{% endif %}</header>
+{% if session.ok %}<nav><a href="/">Aufträge</a><a href="/?view=prices">Preise</a><a href="/devices">Geräte</a></nav><form method="post" action="/logout">{{csrf()}}<button class="plain">Abmelden</button></form>{% else %}<small>Druckservice</small>{% endif %}</header>
 {% block body %}{% endblock %}</main></body></html>
