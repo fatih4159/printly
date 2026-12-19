@@ -323,3 +323,38 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.g.post(self.download,data=pin).status_code,403)
         self.post("/scans/2/revoke",**self.fields)
         self.assertEqual(self.a.get("/orders/2").status_code,200)
+
+    def test_direct_admin_print(self):
+        self.assertEqual(app.admin.test_client().get("/direct").status_code,302)
+        self.assertEqual(self.a.post("/direct").status_code,403)
+        self.assertNotEqual(self.g.post(self.url+"direct").status_code,200)
+        self.assertIn(b"Direktdruck",self.a.get("/").data)
+        f=io.BytesIO()
+        Image.new("RGB",(200,300)).save(f,"PNG")
+        with patch("app.subprocess.run") as lp:
+            result=self.post("/direct",file=[(io.BytesIO(f.getvalue()),name) for name in ("A.png","B.png")])
+            self.assertEqual(result.location,"/orders/2")
+            self.assertEqual(app.normalize(app.document(2).read_bytes())[1],2)
+            self.assertIn(b"B.png",self.a.get(result.location).data)
+            lp.assert_not_called()
+            lp.return_value.stdout="OK"
+            self.post("/print/2",copies=1,approve="yes")
+            lp.assert_called_once()
+        with app.admin.app_context():
+            self.assertEqual(app.active()["id"],1)
+        self.assertEqual(self.upload().status_code,200)
+
+    def test_direct_scan_copy(self):
+        self.setup_scan()
+        self.add_page()
+        self.add_page()
+        self.assertEqual(self.post("/scans/2/print-copy",pages=2).location,"/orders/4")
+        self.assertEqual(app.document(2).read_bytes(),app.document(4).read_bytes())
+        self.post("/scans/2/release",approve="yes",bundle=["1","2"],**self.fields)
+        self.assertIn(b"PDF 2",self.a.get("/orders/2").data)
+        self.assertEqual(self.post("/scans/2/print-copy",pages=2,part="2",plan="[[1], [2]]").location,"/orders/5")
+        self.assertEqual(app.normalize(app.document(5).read_bytes())[1],1)
+        self.post("/delete/5")
+        with app.admin.app_context():
+            self.assertEqual(app.active()["state"],"released")
+        self.assertTrue(app.document(2).exists())
