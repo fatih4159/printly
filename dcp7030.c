@@ -4,6 +4,8 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <errno.h>
+#include <time.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -45,6 +47,12 @@ static int control(int fd, unsigned char op) {
     return 0;
 }
 
+static int64_t now_ms(void) {
+    struct timespec time;
+    if (clock_gettime(CLOCK_MONOTONIC, &time)) { perror("clock_gettime"); exit(1); }
+    return (int64_t)time.tv_sec * 1000 + time.tv_nsec / 1000000;
+}
+
 static int capture(int fd) {
     // 300 dpi grayscale, printable width and A4 length.
     char setup[] = "\033X\nR=300,300\nM=GRAY64\nC=NONE\nB=50\nN=50\nU=OFF\nP=OFF\nA=0,0,2448,3508\n\200";
@@ -55,23 +63,41 @@ static int capture(int fd) {
     unsigned char packet[12288];
     struct usbdevfs_bulktransfer rx = {0x83, sizeof packet, 1500, packet};
     int remaining = 10000000;
-    for (int idle = 0; idle < 12;) {
+    // Empty USB packets may arrive immediately while the lamp warms up.
+    int empty = 0, timeouts = 0;
+    int64_t start = now_ms(), last = start;
+    for (;;) {
+        int64_t now = now_ms();
+        int received = 10000000 - remaining;
+        int64_t wait = (received ? 15000 : 45000) - (now - last);
+        int64_t budget = 70000 - (now - start);
+        if (wait > budget) wait = budget;
+        if (wait <= 0) {
+            fprintf(stderr, "%s nach %lld s, %d Bildbytes, %d Leerpakete, %d USB-Timeouts",
+                    budget <= 0 ? "Gesamtzeit erreicht" : received ? "Datenfluss unterbrochen" : "Keine Bilddaten",
+                    (long long)((now - start)/1000), received, empty, timeouts);
+            return 1;
+        }
+        rx.timeout = wait < 1500 ? (unsigned)wait : 1500;
         int n = ioctl(fd, USBDEVFS_BULK, &rx);
         if (!n || (n < 0 && errno == ETIMEDOUT)) {
-            idle++;
-            if (!n) usleep(200000);
+            if (!n) {
+                empty++;
+                usleep(50000);
+            } else {
+                timeouts++;
+            }
             continue;
         }
         if (n == 1 && packet[0] == 0x80) return fflush(stdout) != 0;
         if (n < 0) return fail("Bild lesen");
         if (n <= 2) { fprintf(stderr, "Scannerstatus 0x%02x nach %d Bytes", packet[0], 10000000-remaining); return 1; }
         if (n > remaining) { fprintf(stderr, "Bild über 10 MB"); return 1; }
-        idle = 0;
+        last = now_ms();
         remaining -= n;
         if (fwrite(packet, 1, n, stdout) != (size_t)n) return 1;
     }
-    fprintf(stderr, "Zeitüberschreitung nach %d Bildbytes", 10000000-remaining);
-    return 1;
+
 }
 
 int main(int argc, char **argv) {
