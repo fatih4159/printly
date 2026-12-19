@@ -74,7 +74,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(self.a.post("/new").status_code,403)
         self.assertEqual(self.g.get(self.url,environ_overrides={"REMOTE_ADDR":"192.168.1.2"}).status_code,403)
         self.assertEqual(self.g.post(self.url,data=dict(token=self.token,file=(io.BytesIO(b"bad"),"x.pdf"))).status_code,400)
-        self.assertEqual(self.g.get("http://captive.apple.com/hotspot-detect.html").location,self.url)
+        self.assertEqual(self.g.get("http://captive.apple.com/hotspot-detect.html").location,"http://printly.local/")
 
     def setup_scan(self):
         self.post("/delete/1")
@@ -157,3 +157,33 @@ class Flow(unittest.TestCase):
         self.assertFalse(app.document(2).exists())
         with app.admin.app_context():
             self.assertIsNone(app.db().execute("SELECT id FROM scans WHERE id=2").fetchone())
+
+    def test_prices_and_files(self):
+        rates = dict(print_first="0,50",print_next="0.20",scan_first="0,25",scan_next="0")
+        self.post("/prices", **rates)
+        self.post("/prices", **dict(rates,print_first="-1"))
+        url = "http://printly.local/"
+        self.assertIn(b"Dateien",self.g.get(url).data)
+        f = io.BytesIO()
+        Image.new("RGB",(200,300)).save(f,"PNG")
+        files = [(io.BytesIO(f.getvalue()),name) for name in ("Test.png","Blatt.png")]
+        self.assertEqual(self.g.post(url,data=dict(token=self.token,file=files)).status_code,200)
+        page = self.a.get("/").data
+        for expected in [b"Test.png",b"Blatt.png",b"0,70"]:
+            self.assertIn(expected,page)
+        self.assertEqual(self.post("/print/1",orientation="bad",copies=2,approve="yes").status_code,400)
+        with patch("app.subprocess.run") as lp:
+            lp.return_value.stdout = "CUPS"
+            self.post("/print/1",orientation="landscape",copies=2,approve="yes")
+            self.assertIn("orientation-requested=4",lp.call_args.args[0])
+        self.post("/prices", **dict(rates,print_first="9"))
+        self.assertIn(b"1,10",self.a.get("/").data)
+
+    def test_scan_rates(self):
+        self.setup_scan()
+        self.add_page()
+        self.add_page()
+        self.assertIn(b"0,25",self.a.get("/").data)
+        self.post("/prices",print_first="0,50",print_next="",scan_first="0,40",scan_next="0,12")
+        self.post("/scans/2/release",approve="yes",**self.fields)
+        self.assertIn(b"0,52",self.a.get("/").data)
