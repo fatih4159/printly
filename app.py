@@ -46,6 +46,9 @@ def db():
             id INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             customer TEXT, pin TEXT, attempts INTEGER DEFAULT 0, started INTEGER DEFAULT 0)""")
         g.db.execute("PRAGMA foreign_keys=ON")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS billed_rates(
+            job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            first_page INTEGER, next_page INTEGER)""")
         g.db.execute("""CREATE TABLE IF NOT EXISTS equipment(
             id INTEGER PRIMARY KEY, destination TEXT, scanner TEXT)""")
         g.db.execute("""CREATE TABLE IF NOT EXISTS tariffs(
@@ -169,7 +172,10 @@ def price(tariff, kind, pages):
 
 def snapshot(c,i,kind,copies,orientation):
     pages = c.execute("SELECT pages FROM jobs WHERE id=?", (i,)).fetchone()[0]
-    amount = price(rates(),kind,pages*copies)
+    tariff = rates()
+    amount = price(tariff,kind,pages*copies)
+    c.execute("INSERT OR REPLACE INTO billed_rates VALUES(?,?,?)",
+              (i,tariff[kind+"_first"],tariff[kind+"_next"]))
     c.execute("INSERT OR REPLACE INTO totals VALUES(?,?,?,?)",(i,copies,orientation,amount))
 
 
@@ -202,30 +208,38 @@ def save_prices():
 
 
 @admin.get("/")
-def home():
+@admin.get("/orders/<int:order_id>")
+def home(order_id=None):
     job = active()
     status = (link / "status").read_text() if (link / "status").exists() else ""
     ready = job and status == radio_id(job) and time.time()-(link/"status").stat().st_mtime < 6
     tariff = rates()
     entries = {}
-    for entry in db().execute("SELECT * FROM entries ORDER BY rowid"):
+    args = () if order_id is None else (order_id,)
+    for entry in db().execute("SELECT * FROM entries " + ("WHERE job=? " if args else "") + "ORDER BY rowid",args):
         entries.setdefault(entry["job"],[]).append(entry)
     jobs = []
-    for row in db().execute("""SELECT j.*,s.customer,t.copies,t.orientation,t.amount
+    for row in db().execute("""SELECT j.*,s.customer,t.copies,t.orientation,t.amount,b.first_page,b.next_page
             FROM jobs j LEFT JOIN scans s ON j.id=s.id LEFT JOIN totals t ON j.id=t.job
-            ORDER BY j.id DESC"""):
+            LEFT JOIN billed_rates b ON b.job=j.id """ +
+            ("WHERE j.id=? " if args else "") + "ORDER BY j.id DESC",args):
         item = dict(row)
         kind = "scan" if row["customer"] else "print"
         item.update(kind=kind,files=entries.get(row["id"],[]),
                     stamp=datetime.fromtimestamp(row["created"],ZoneInfo("Europe/Berlin")).strftime("%d.%m. · %H:%M"))
         if row["state"] in ("review","scan","waiting"):
-            item["amount"] = price(tariff,kind,row["pages"])
+            item.update(first_page=tariff[kind+"_first"],next_page=tariff[kind+"_next"],
+                        copies=1,orientation=None,amount=price(tariff,kind,row["pages"]))
+        item["units"] = (row["pages"] or 0)*(item["copies"] or 1)
         jobs.append(item)
     target, scanner = equipment()
-    return render_template("home.html", jobs=jobs, job=job, ready=ready, printer=target_label(target),target=target,
+    if order_id is not None and not jobs:
+        abort(404)
+    return render_template("order.html" if args else "home.html", jobs=jobs,
+                           j=jobs[0] if args else None, job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
                            left=job and job["deadline"]-now(), status=status, rates=tariff,
-                           prices=request.args.get("view")=="prices")
+                           prices=not args and request.args.get("view")=="prices")
 
 
 @admin.post("/new")
@@ -236,7 +250,8 @@ def new():
             c.execute("INSERT INTO jobs(created,state,key,token) VALUES(?,'open',?,?)",
                       (now(), secrets.token_hex(10), secrets.token_hex(24)))
     sync()
-    return redirect("/")
+    current = active()
+    return redirect(f"/orders/{current['id']}" if current else "/")
 
 
 @admin.get("/qr/<int:i>")
@@ -285,7 +300,7 @@ def submit(i):
         return redirect("/devices")
     if request.form.get("target",target) != target:
         flash("Der Drucker wurde gewechselt. Bitte das neue Ziel prüfen.")
-        return redirect("/")
+        return redirect(f"/orders/{i}")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         tariff = rates()
@@ -293,7 +308,7 @@ def submit(i):
         revision = f"{tariff['print_first']}:{extra if extra is not None else ''}"
         if "tariff" in request.form and request.form["tariff"] != revision:
             flash("Preise geändert. Bitte den aktuellen Betrag prüfen und erneut freigeben.")
-            return redirect("/")
+            return redirect(f"/orders/{i}")
         if not c.execute("UPDATE jobs SET state='sending' WHERE id=? AND state='review'", (i,)).rowcount:
             abort(409)
         snapshot(c, i, "print", copies, orientation)
@@ -313,14 +328,14 @@ def submit(i):
         c.execute("UPDATE jobs SET state=?,receipt=? WHERE id=?", result)
     if result[0] == "sent":
         document(i).unlink(missing_ok=True)
-    return redirect("/")
+    return redirect(f"/orders/{i}")
 
 
 @admin.post("/reset/<int:i>")
 def reset(i):
     with db() as c:
         c.execute("UPDATE jobs SET state='review',receipt=NULL WHERE id=? AND state='unknown'", (i,))
-    return redirect("/")
+    return redirect(f"/orders/{i}")
 
 
 @guest.before_request
@@ -419,7 +434,7 @@ def register():
     with db() as c:
         i = c.execute("INSERT INTO jobs(created,state,pages) VALUES(?,'waiting',0)", (now(),)).lastrowid
         c.execute("INSERT INTO scans(id,customer) VALUES(?,?)", (i,customer))
-    return redirect("/")
+    return redirect(f"/orders/{i}")
 
 
 @admin.post("/scans/<int:i>/select")
@@ -432,7 +447,7 @@ def select_scan(i):
         c.execute("UPDATE scans SET started=?,pin=?,attempts=0 WHERE id=?",
                   (now(),f"{secrets.randbelow(1000000):06}",i))
     sync()
-    return redirect("/")
+    return redirect(f"/orders/{i}")
 
 
 def current_scan(i):
@@ -453,6 +468,10 @@ def manage_scan(i, action):
             c.execute("UPDATE jobs SET state='waiting',key=NULL,token=NULL WHERE id=?", (i,))
             c.execute("UPDATE scans SET pin=NULL WHERE id=?", (i,))
         elif action == "release" and job["state"] == "scan" and job["pages"] and request.form.get("approve") == "yes":
+            tariff = rates()
+            if "scan_rate" in request.form and request.form["scan_rate"] != f"{tariff['scan_first']}:{tariff['scan_next']}":
+                flash("Scanpreise geändert. Bitte den Betrag erneut prüfen.")
+                return redirect(f"/orders/{i}")
             snapshot(c, i, "scan", 1, None)
             c.execute("UPDATE jobs SET state='released' WHERE id=?", (i,))
         elif action == "revoke" and job["state"] == "released":
@@ -460,7 +479,7 @@ def manage_scan(i, action):
         else:
             abort(409)
     sync()
-    return redirect("/")
+    return redirect("/" if action=="pause" else f"/orders/{i}")
 
 
 def read_scanner():
@@ -525,7 +544,7 @@ def append_scan(i):
     source = request.form.get("source")
     if source=="device" and "scanner" in request.form and request.form["scanner"] != (equipment()[1] or "Automatisch"):
         flash("Der Scanner wurde gewechselt. Bitte die Auswahl prüfen.")
-        return redirect("/")
+        return redirect(f"/orders/{i}")
     if source != "device" and not request.files.get("file"):
         abort(400)
     try:
@@ -547,13 +566,13 @@ def append_scan(i):
     except hardware.ScanError as exc:
         admin.logger.warning("DCP-7030: %s", exc)
         flash(f"Brother DCP-7030 · {exc}")
-        return redirect("/")
+        return redirect(f"/orders/{i}")
     except (OSError, subprocess.SubprocessError):
         flash("Scan fehlgeschlagen. Gerät und Treiber prüfen oder Datei importieren.")
-        return redirect("/")
+        return redirect(f"/orders/{i}")
     except Exception:
         flash("Datei nicht verarbeitet. Maximal 100 Seiten und 50 MB insgesamt.")
-        return redirect("/")
+        return redirect(f"/orders/{i}")
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         if current_scan(i)["state"] != "scan":
@@ -564,7 +583,7 @@ def append_scan(i):
         temp.write_bytes(buf.getvalue())
         temp.replace(document(i))
         c.execute("UPDATE jobs SET pages=?,size=? WHERE id=?", (count,buf.tell(),i))
-    return redirect("/")
+    return redirect(f"/orders/{i}")
 
 
 @guest.post("/download/<int:i>")
@@ -588,4 +607,3 @@ if __name__ == "__main__":
         db().execute("UPDATE jobs SET state='unknown' WHERE state='sending'")
         db().commit()
         sync()
-
