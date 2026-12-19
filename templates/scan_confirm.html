@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% from "terms.html" import notice,accept %}
+{% block body %}
+<section><small>Flößer Lädle · Scan #{{job.id}}</small>
+<h1>Scanauftrag bestätigen</h1>
+{{notice("Scan",job)}}
+<form method="post" action="/confirm-scan">
+<input type="hidden" name="generation" value="{{job.token}}">
+{{accept()}}<button>Scanauftrag bestätigen</button></form>
+<a href="/leave">Zurück zur Codeeingabe</a></section>
+{% endblock %}
