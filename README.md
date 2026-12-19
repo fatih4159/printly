@@ -30,7 +30,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 ## Erster Auftrag und Funktionstest
 
 1. Beide Images neu bauen. Das WPA2-WLAN **Printly** bleibt aktiv. Das Passwort entsteht beim ersten Start im jobs-Volume. Der WLAN-QR auf der Übersichtsseite kann am Tresen ausgehängt werden. Ein aktiver Auftrag zur Zeit, bis zu zwölf verbundene Geräte. Nach **Druck starten** den persönlichen Auftragscode nur dem Kunden zeigen.
-2. Mit Printly verbinden und trotz fehlendem Internet verbunden bleiben. Unter http://printly.local **Auftrag scannen** wählen. Das Kamerafoto wird mit lokal eingebundenem jsQR im Browser gelesen. Alternativ die normale Handykamera zum Öffnen des QR-Links oder den 16-stelligen Code nutzen. Bei Problemen im WLAN-Fenster Safari oder Chrome öffnen. Der Build benötigt Zugriff auf npm, der laufende Betrieb nicht.
+2. Mit Printly verbinden und trotz fehlendem Internet verbunden bleiben. Unter http://printly.local den vierstelligen Kundencode vom Tresen eingeben oder den persönlichen QR-Code scannen. Das Kamerafoto wird mit lokal eingebundenem jsQR im Browser gelesen. Alternativ die normale Handykamera zum Öffnen des QR-Links nutzen. Bei Problemen im WLAN-Fenster Safari oder Chrome öffnen. Der Build benötigt Zugriff auf npm, der laufende Betrieb nicht.
 3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach Annahme endet der Auftragszugang. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
 4. Prüfen, dass noch nichts gedruckt wurde. Im Backend bei Bedarf PDF herunterladen, Anzahl wählen, Freigabe markieren und **Drucken** drücken. Die Ansicht bei Bedarf neu laden. CUPS übernimmt A4 und die voreingestellten Druckeroptionen. Ein Beleg bestätigt die Übergabe. Papierausgabe am Gerät kontrollieren.
 5. Bei unklarem Status zuerst die CUPS-Warteschlange und den Drucker prüfen. Nur bei fehlendem Auftrag zurücksetzen und neu freigeben. Löschen in Printly storniert keine CUPS-Jobs.
@@ -108,3 +108,9 @@ Unter **Scan drucken** in einem Scanauftrag entsteht eine eigenständige Druckko
 Vor dem Update im Printly-Stack unter Environment variables den Eintrag ADMIN_PASSWORD durch ADMIN_PIN ersetzen und eine eigene vierstellige PIN als Wert eintragen. Das Web-Image aus Git neu bauen und den Stack aktualisieren. Es gibt keine Standard-PIN. Ohne vier gültige Ziffern startet der Webdienst nicht. Zum Ändern der PIN den Wert in Portainer ersetzen und den Webcontainer mit der neuen Konfiguration neu erstellen.
 
 Nach fünf Fehlversuchen innerhalb von 15 Minuten ist die Anmeldung für alle Geräte gesperrt, bis der älteste Versuch aus dem Zeitfenster fällt. Erfolgreiches Anmelden setzt den Zähler zurück. Die sechsstelligen PINs für Scan-Downloads und das WLAN-Passwort bleiben unabhängig davon.
+
+## Kundencode
+
+Bei einem neuen Druckauftrag oder der Auswahl eines Scankunden erzeugt Printly automatisch vier Ziffern. Den Code auf der Admin-Auftragsseite nur dem jeweiligen Kunden zeigen. Das gemeinsame WLAN kennt die Zuordnung zum Auftrag noch nicht. Nach dem Verbinden gibt der Kunde den Code auf http://printly.local ein. Alternativ funktioniert der persönliche QR-Code.
+
+Nach fünf Fehlversuchen ist die Zahleneingabe für diesen Auftrag gesperrt. Auf der Auftragsseite unter **Zugang erneuern** einen neuen Code erzeugen. Das beendet auch alle bisherigen Kundensitzungen dieses Auftrags und ersetzt seinen QR-Code. Die Laufzeit verlängert sich dadurch nicht. Die vierstellige Admin-PIN sowie die separate sechsstellige PIN zum Herunterladen freigegebener Scans bleiben unabhängig.
