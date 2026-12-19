@@ -1,0 +1,12 @@
+<div class="bill" {% if j.state in ['waiting','scan'] %}data-scan-bill="{{j.units}}"{% endif %}>
+<h2>Preisübersicht</h2>
+{% if j.first_page!=none %}
+<div class="row"><span>Erste Seite</span><b data-first-cost>{{j.first_page|euro}}</b></div>
+<div class="row" data-extra {% if j.units<=1 %}hidden{% endif %}>
+<span>Folgeseiten <small data-quantity>{{j.units-1}} × {{j.next_page|euro}}</small></span>
+<b data-extra-cost>{{((j.units-1)*j.next_page)|euro if j.next_page!=none else 'Offen'}}</b></div>
+{% endif %}
+<div class="row total"><span>Gesamt <small data-pages-label>{{j.units}} {{'Seite' if j.units==1 else 'Seiten'}}</small></span>
+<strong aria-live="polite" data-total>{{j.amount|euro if j.amount!=none else "Preis offen"}}</strong></div>
+{% if j.state=='review' %}<a data-missing {% if j.next_page!=none %}hidden{% endif %} href="/?view=prices">Folgepreis festlegen →</a>{% endif %}
+</div>
