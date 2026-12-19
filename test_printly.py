@@ -240,3 +240,17 @@ class Flow(unittest.TestCase):
             self.post("/print/1",copies=2,approve="yes")
             self.assertEqual(run.call_count,2)
         self.assertFalse(app.document(1).exists())
+
+    def test_following_pages_and_stale_price(self):
+        self.upload()
+        for extra,total in (("0,25",100),("0.20",90),("0,10",70),("0",50)):
+            self.post("/prices",print_first="0,50",print_next=extra,scan_first="0,25",scan_next="0")
+            rates=self.a.get("/prices/current").get_json()
+            self.assertEqual(app.price(rates,"print",3),total)
+            self.assertEqual(app.price(rates,"print",1),50)
+        with patch("app.subprocess.run") as lp:
+            self.post("/print/1",copies=3,approve="yes",tariff="50:25")
+            lp.assert_not_called()
+            lp.return_value.stdout="ok"
+            self.post("/print/1",copies=3,approve="yes",tariff="50:0")
+            lp.assert_called_once()
