@@ -30,8 +30,8 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 ## Erster Auftrag und Funktionstest
 
 1. **Neuer Auftrag** starten. Nach dem WLAN-Start erscheint ein QR-Code für Printly-Nummer. Jeder Auftrag bekommt ein neues WPA2-Passwort. Immer nur ein Upload gleichzeitig. Bereits eingegangene Aufträge bleiben separat zur Freigabe verfügbar.
-2. Am Kundenhandy scannen, Beitritt bestätigen und bei der Rückfrage „Ohne Internet“ verbunden bleiben. Das Captive Portal nutzt DNS und HTTP. Falls es nicht erscheint, **http://10.77.0.1/** ausdrücklich mit http im Browser öffnen. Bei Bedarf VPN oder privates DNS pausieren. Die App fängt kein HTTPS ab.
-3. Eine Testdatei hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, bis 20 MiB, Bilder bis 24 Megapixel). Nach Annahme wird das WLAN geschlossen. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
+2. Am Kundenhandy scannen, Beitritt bestätigen und bei der Rückfrage „Ohne Internet“ verbunden bleiben. Das Captive Portal nutzt DNS und HTTP. Falls es nicht erscheint, **http://printly.local/** ausdrücklich mit http im Browser öffnen. Bei Bedarf VPN oder privates DNS pausieren. Die App fängt kein HTTPS ab.
+3. Bis zu zehn Testdateien gemeinsam hochladen (PDF ohne Passwort bis 100 Seiten, JPG oder PNG, zusammen bis 20 MiB und maximal 100 Seiten, Bilder bis 24 Megapixel). Nach Annahme wird das WLAN geschlossen. Der QR-Code verfällt spätestens nach zehn Minuten. Bei Abbruch am Tresen einen neuen Auftrag starten.
 4. Prüfen, dass noch nichts gedruckt wurde. Im Backend bei Bedarf PDF herunterladen, Anzahl wählen, Freigabe markieren und **Drucken** drücken. Die Ansicht bei Bedarf neu laden. CUPS übernimmt A4 und die voreingestellten Druckeroptionen. Ein Beleg bestätigt die Übergabe. Papierausgabe am Gerät kontrollieren.
 5. Bei unklarem Status zuerst die CUPS-Warteschlange und den Drucker prüfen. Nur bei fehlendem Auftrag zurücksetzen und neu freigeben. Löschen in Printly storniert keine CUPS-Jobs.
 
@@ -52,7 +52,7 @@ Mit Python 3.12 in einer virtuellen Umgebung `pip install -r requirements.txt` u
 Beim Update in Portainer den Stack aus Git neu bauen und das bestehende Volume jobs beibehalten. Die Tabelle scans entsteht automatisch. Über die Oberfläche können mehrere Kunden vorgemerkt werden. Es gibt jeweils einen aktiven WLAN-Auftrag für Druck oder Scan.
 
 1. Unter **Scannen** ein Kürzel eintragen und **Kunde vormerken** wählen. An der Auftragsnummer lassen sich auch gleiche Kürzel unterscheiden.
-2. Beim richtigen Kunden **Auswählen & QR-Code starten** drücken. Das Handy verbindet sich über den WLAN-Code. Im Browser bei Bedarf http://10.77.0.1/ aufrufen. Das Portal zeigt zunächst nur die Auftragsnummer und einen Wartehinweis.
+2. Beim richtigen Kunden **Auswählen & QR-Code starten** drücken. Das Handy verbindet sich über den WLAN-Code. Im Browser bei Bedarf http://printly.local/ aufrufen. Das Portal zeigt zunächst nur die Auftragsnummer und einen Wartehinweis.
 3. Am Admin-Gerät **Seite für … scannen** wählen. Jede neue Seite wird an das PDF des ausgewählten Kunden angehängt. Alternativ mit der Handykamera fotografieren oder eine Datei importieren (JPEG, PNG oder ungeschütztes PDF, kein HEIC). Bei der Kamera handelt es sich um ein Foto ohne automatische Perspektivkorrektur. Pro Auftrag insgesamt maximal 100 Seiten und 50 MiB.
 4. Über **PDF prüfen** die Seiten und die Zuordnung kontrollieren. Bei einer falschen Zuordnung den Auftrag löschen und neu beginnen. Anschließend das Kontrollkästchen aktivieren und **Download freigeben** drücken. Die sechsstellige PIN separat nur dem ausgewählten Kunden mitteilen. Der WLAN-Code allein genügt nicht zum Herunterladen.
 5. Die Kundenseite aktualisiert sich automatisch. Falls das WLAN-Fenster den Download blockiert, die lokale Adresse in Safari oder Chrome öffnen. Nach fünf falschen PINs pausieren und erneut auswählen.
@@ -72,3 +72,15 @@ Beim Brother DCP-7030 ist die direkte USB-Funktion auf ARM nicht bestätigt. Der
 In Portainer unter Stacks → printly die bisherige ADMIN_IP auf `auto` ändern und ADMIN_INTERFACE auf den kabelgebundenen LAN-Adapter setzen (meist eth0). Stack mit neu gebauten Images aus Git aktualisieren. Bei bereits gesetzter IP bleibt diese bewusst verbindlich. Die Automatik verwendet die primäre private IPv4-Adresse des gewählten Adapters beim Start, schließt das Kundennetz aus und wartet bei fehlender Adresse. Bei einem späteren IP-Wechsel den Webcontainer neu starten. Für den Dauerbetrieb empfiehlt sich eine DHCP-Reservierung.
 
 Unter Containers → printly-web-1 → Logs die Zeile „Listening at“ mit Port 8787 prüfen. Port 8080 gehört zum Kundenportal. Bei weiterhin fehlender Adresse prüfen, ob der Pi per LAN verbunden ist und das Host-Netzwerk verwendet wird. Keine Portfreigabe im Router erforderlich.
+
+## Auftragsübersicht und Preise
+
+Im Adminbereich unter **Preise** die Eurobeträge für die erste und jede weitere Seite getrennt für Druck und Scan speichern. Vorgabe für Druck ist 0,50 € für Seite eins. Solange der Folgepreis leer ist, erscheint bei mehreren Seiten kein Gesamtpreis. Scans kosten standardmäßig einmal 0,25 € mit 0,00 € pro Folgeseite. Die Berechnung verwendet ganze Cent. Die erste Seite zählt einmal pro Auftrag, auch bei mehreren Dateien und Exemplaren.
+
+Die Übersicht enthält alle noch vorhandenen Aufträge der letzten 24 Stunden, einschließlich abgelaufener und an CUPS übergebener Aufträge. Aufklappen zeigt alle Dateinamen und Seitenzahlen, soweit sie seit diesem Update erfasst wurden. Vorherige Aufträge haben keine gespeicherten Originalnamen. Neue Uploads werden in Auswahlreihenfolge in einem PDF zusammengefasst. Druckpreis und Ausrichtung werden bei der Übergabe gespeichert, der Scanpreis bei Freigabe. Die Preise sind Kalkulationswerte, keine Zahlungsbestätigungen. Originalnamen verschwinden mit dem Auftrag. Das Druck-PDF wird weiterhin direkt nach erfolgreicher Übergabe entfernt.
+
+Hochformat und Querformat werden als CUPS-Option orientation-requested=3 bzw. 4 mit fit-to-page übergeben. Mit dem verwendeten Treiber beide Varianten testen.
+
+## Kundenadresse
+
+Beide Images in Portainer neu bauen. Das Funkmodul veröffentlicht printly.local per mDNS auf dem aktiven Kundenadapter und beantwortet DNS über dnsmasq. UDP 5353 für mDNS auf diesem Adapter erlauben. Bei Namenskonflikten oder fehlender mDNS-Unterstützung direkt http://10.77.0.1/ öffnen. Die Admin-Adresse bleibt unverändert.
