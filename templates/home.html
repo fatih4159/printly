@@ -49,23 +49,6 @@
 {% from "terms.html" import notice,accept %}{{notice("Scan")}}{{accept()}}
 <button name="mode" value="direct">Direktscan starten</button></form></details>
 </dialog>
-{% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}
-</dialog>
-<div class="quick">
-{% if job %}<a class="primary" href="/orders/{{job.id}}" {% if job.state=='open' %}data-refresh{% endif %}>{{icon('phone')}}<span>Auftrag #{{job.id}}<small>Fortsetzen</small></span></a>
-{% else %}<form method="post" action="/new">{{csrf()}}<button class="primary">{{icon('phone')}}<span>Kundendruck<small>Code erstellen</small></span></button></form>{% endif %}
-<a href="/direct">{{icon('print')}}<span>Direktdruck<small>Eigene Datei</small></span></a>
-<button data-dialog="scan">{{icon('scan')}}<span>Scannen<small>{{'Vormerken' if job else 'Neuer Scan'}}</small></span></button>
-</div>
-<dialog id="scan" aria-labelledby="scan-title">
-<form method="dialog"><button class="close" aria-label="Schließen">×</button></form>
-<h2 id="scan-title">Neuer Scan</h2>
-<form method="post" action="/scans">{{csrf()}}
-<label>Name oder Kürzel<input autofocus name="customer" maxlength="40" placeholder="Optional" autocomplete="off"></label>
-{% if job %}<p>Auftrag #{{job.id}} ist aktiv. Du kannst den nächsten Kunden vormerken.</p>{% endif %}
-<button name="start" value="{{'wait' if job else 'now'}}">{{'Vormerken' if job else 'Scan starten'}}</button>
-{% if not job %}<button class="plain" name="start" value="wait">Nur vormerken</button>{% endif %}
-</form></dialog>
 {% if not ready %}<p class="muted">Kunden-WLAN wird vorbereitet · {{status if status.startswith('Fehler') else 'Direktdruck verfügbar'}}</p>{% endif %}
 <a class="hint" data-missing {% if rates.print_next!=none %}hidden{% endif %} href="/?view=prices">Preis für Folgeseiten festlegen →</a>
 <div class="queue">
