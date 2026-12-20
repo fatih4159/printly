@@ -69,6 +69,9 @@ def db():
             job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
             copies INTEGER, orientation TEXT, amount INTEGER)""")
         g.db.execute("CREATE TABLE IF NOT EXISTS bundles(job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE, plan TEXT)")
+        g.db.execute("""CREATE TABLE IF NOT EXISTS scan_modes(
+            job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+            mode TEXT, print_job INTEGER UNIQUE REFERENCES jobs(id) ON DELETE SET NULL)""")
         g.db.execute("CREATE TABLE IF NOT EXISTS hotspot(id INTEGER PRIMARY KEY, key TEXT)")
         g.db.execute("""CREATE TABLE IF NOT EXISTS access_attempts(
             job INTEGER PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
@@ -107,7 +110,7 @@ def active():
         CASE WHEN j.state='open' THEN j.created+600 ELSE MIN(j.created+86400,s.started+900) END AS deadline
         FROM jobs j LEFT JOIN scans s ON j.id=s.id
         WHERE (j.state='open' AND j.created>?) OR
-        (j.state IN ('scan','released') AND s.started>? AND j.created>?)
+        (j.state IN ('scan','released') AND j.id NOT IN (SELECT job FROM scan_modes WHERE mode='direct') AND s.started>? AND j.created>?)
         ORDER BY j.id DESC LIMIT 1""",(now()-600,now()-900,now()-86400)).fetchone()
 
 
@@ -153,9 +156,9 @@ def cleanup():
         c.execute("UPDATE jobs SET state='expired', key=NULL, token=NULL WHERE state='open' AND created<=?", (now()-600,))
         c.execute("""UPDATE jobs SET state='waiting', key=NULL, token=NULL
             WHERE state IN ('scan','released') AND id IN
-            (SELECT id FROM scans WHERE started<=?)""",(now()-900,))
+            (SELECT id FROM scans WHERE started<=? AND id NOT IN (SELECT job FROM scan_modes WHERE mode='direct'))""",(now()-900,))
         c.execute("DELETE FROM jobs WHERE created<=? AND state!='sending'", (now()-86400,))
-        c.execute("DELETE FROM drafts WHERE job IN (SELECT id FROM jobs WHERE state!='open')")
+        c.execute("DELETE FROM drafts WHERE job IN (SELECT id FROM jobs WHERE state NOT IN ('open','scan','released'))")
         c.execute("DELETE FROM failures WHERE ts<=?", (now()-LOGIN_WINDOW,))
 
 
@@ -282,6 +285,8 @@ def home(order_id=None):
     args = () if order_id is None else (order_id,)
     for entry in db().execute("SELECT * FROM entries " + ("WHERE job=? " if args else "") + "ORDER BY rowid",args):
         entries.setdefault(entry["job"],[]).append(entry)
+    modes = {r["job"]:r for r in db().execute("SELECT * FROM scan_modes")}
+    parents = {r["print_job"]:r["job"] for r in modes.values() if r["print_job"]}
     jobs = []
     for row in db().execute("""SELECT j.*,s.customer,t.copies,t.orientation,t.amount,b.first_page,b.next_page
             FROM jobs j LEFT JOIN scans s ON j.id=s.id LEFT JOIN totals t ON j.id=t.job
@@ -296,14 +301,24 @@ def home(order_id=None):
             item.update(first_page=tariff[kind+"_first"],next_page=tariff[kind+"_next"],
                         copies=1,orientation=None,amount=price(tariff,kind,row["pages"]))
         item["units"] = (row["pages"] or 0)*(item["copies"] or 1)
+        mode = modes.get(row["id"],{})
+        item.update(mode=mode["mode"] if mode else "", parent=parents.get(row["id"]),
+                    child=mode["print_job"] if mode else None)
+        if item["child"]:
+            child = db().execute("SELECT state,pages,amount FROM jobs LEFT JOIN totals ON jobs.id=totals.job WHERE id=?", (item["child"],)).fetchone()
+            amount = price(tariff,"print",child["pages"]) if child["state"]=="review" else child["amount"]
+            item["print_amount"] = amount
+            item["combined"] = item["amount"]+amount if None not in (amount,item["amount"]) else None
         jobs.append(item)
     target, scanner = equipment()
     if order_id is not None and not jobs:
         abort(404)
+    if args and jobs[0]["mode"]=="direct":
+        job = jobs[0] if jobs[0]["state"]=="scan" else None
     return render_template("order.html" if args else "home.html", jobs=jobs,locked=locked,accepted=acknowledged(order_id) if args else False,retained=bool(args and document(order_id).is_file()),
                            j=jobs[0] if args else None, groups=groups(order_id,jobs[0]["pages"]) if args and jobs[0]["customer"] else [], job=job, ready=ready, printer=target_label(target),target=target,
                            scanner=scanner or "Automatisch",
-                           left=job and job["deadline"]-now(), status=status, rates=tariff,
+                           left=job and job["deadline"]-now() if job and "deadline" in job.keys() else None, status=status, rates=tariff,
                            prices=not args and request.args.get("view")=="prices")
 
 
@@ -371,6 +386,7 @@ def complete(i):
             snapshot(c,i,"print",1,None)
             c.execute("UPDATE jobs SET receipt='Ohne Druck abgeschlossen' WHERE id=?",(i,))
         c.execute("UPDATE jobs SET state='completed',token=NULL,key=NULL WHERE id=?",(i,))
+        c.execute("DELETE FROM drafts WHERE job=?",(i,))
         c.execute("UPDATE scans SET pin=NULL WHERE id=?",(i,))
         c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
     flash(f"Auftrag #{i} abgeschlossen. Die Dokumente bleiben bis zur regulären Löschung verfügbar.")
@@ -494,7 +510,10 @@ def portal(path=""):
     if g.portal_job["state"] != "open" and not acknowledged(g.portal_job["id"]):
         return render_template("scan_confirm.html",job=g.portal_job)
     if g.portal_job["state"] != "open":
-        return render_template("receive.html", job=g.portal_job, groups=groups(g.portal_job["id"],g.portal_job["pages"]))
+        combo = can_upload(g.portal_job)
+        if combo and request.args.get("print"):
+            return upload_view(g.portal_job)
+        return render_template("receive.html", combo=combo, printed=db().execute("SELECT 1 FROM scan_modes WHERE job=? AND print_job IS NOT NULL",(g.portal_job["id"],)).fetchone(), job=g.portal_job, groups=groups(g.portal_job["id"],g.portal_job["pages"]))
     return upload_view(g.portal_job)
 
 
@@ -573,11 +592,16 @@ def store_document(c, i, pdf, entries):
     document(i).write_bytes(pdf)
 
 
-def create_direct(pdf, entries, counter=False):
+def create_direct(pdf, entries, counter=False, scan=None):
     with db() as c:
         i = c.execute("INSERT INTO jobs(created,state,pages,size) VALUES(?,'review',?,?)",
                       (now(),sum(n for _,n in entries),len(pdf))).lastrowid
         store_document(c,i,pdf,entries)
+        if scan and c.execute("""UPDATE scan_modes SET print_job=? WHERE job=? AND mode='combo'
+                AND print_job IS NULL AND NOT EXISTS (SELECT 1 FROM drafts WHERE job=?)
+                AND EXISTS (SELECT 1 FROM jobs WHERE id=? AND state IN ('scan','released','waiting'))""",
+                (i,scan,scan,scan)).rowcount:
+            c.execute("UPDATE jobs SET created=(SELECT created FROM jobs WHERE id=?) WHERE id=?",(scan,i))
         if counter:
             acknowledge(c,i,"counter")
     return redirect(f"/orders/{i}",code=303)
@@ -615,7 +639,7 @@ def print_scan(i):
         return redirect(f"/orders/{i}",code=303)
     choice = request.form.get("part","all")
     if choice=="all":
-        return create_direct(document(i).read_bytes(),[(f"Scan #{i}.pdf",row["pages"])])
+        return create_direct(document(i).read_bytes(),[(f"Scan #{i}.pdf",row["pages"])],scan=i)
     plan = groups(i,row["pages"])
     if row["state"] not in ("released","completed") or choice not in {str(n+1) for n in range(len(plan))}:
         abort(400)
@@ -624,7 +648,7 @@ def print_scan(i):
         flash("PDF-Aufteilung geändert. Bitte die Auswahl prüfen.")
         return redirect(f"/orders/{i}",code=303)
     pdf = part(PdfReader(document(i)),pages)
-    return create_direct(pdf,[(f"Scan #{i} · PDF {choice}.pdf",len(pages))])
+    return create_direct(pdf,[(f"Scan #{i} · PDF {choice}.pdf",len(pages))],scan=i)
 
 
 def draft_rows(i):
@@ -633,6 +657,12 @@ def draft_rows(i):
 
 def version(rows):
     return ",".join(str(row["id"]) for row in rows)
+
+
+def can_upload(job):
+    return job["state"]=="open" or (acknowledged(job["id"]) and db().execute(
+        "SELECT 1 FROM scan_modes WHERE job=? AND mode='combo' AND print_job IS NULL",
+        (job["id"],)).fetchone() is not None)
 
 
 def upload_view(job,error=None,status=200):
@@ -645,7 +675,7 @@ def upload_view(job,error=None,status=200):
 @guest.post("/")
 def upload():
     job = g.portal_job
-    if not job or job["state"]!="open" or request.form.get("token")!=job["token"]:
+    if not job or not can_upload(job) or request.form.get("token")!=job["token"]:
         abort(403)
     i = job["id"]
     action = request.form.get("action","add")
@@ -666,7 +696,7 @@ def upload():
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         current = active()
-        if not current or current["id"]!=i or current["token"]!=job["token"] or current["state"]!="open":
+        if not current or current["id"]!=i or current["token"]!=job["token"] or not can_upload(current):
             abort(409)
         rows = draft_rows(i)
         if action=="add":
@@ -675,10 +705,10 @@ def upload():
                 sum(r["size"] for r in rows)+sum(p[3] for p in pending)>20*1024**2):
                 return upload_view(job,"Zusammen maximal 10 Dateien, 20 MB und 100 Seiten.",400)
             c.executemany("INSERT INTO drafts(job,name,pages,size,pdf) VALUES(?,?,?,?,?)",pending)
-            return redirect("/",303)
+            return redirect("/?print=1" if job["state"]!="open" else "/",303)
         if action=="remove":
             c.execute("DELETE FROM drafts WHERE job=? AND id=?",(i,request.form.get("id",type=int)))
-            return redirect("/",303)
+            return redirect("/?print=1" if job["state"]!="open" else "/",303)
         if action!="confirm" or not rows:
             abort(400)
         if request.form.get("revision")!=version(rows):
@@ -698,6 +728,14 @@ def upload():
                 pdf = out.getvalue()
         except Exception:
             return upload_view(job,"Zusammenführen fehlgeschlagen. Bitte die Dateien prüfen.",400)
+        if job["state"]!="open":
+            child = c.execute("INSERT INTO jobs(created,state,pages,size) VALUES(?,'review',?,?)",
+                              (job["created"],sum(n for _,n in entries),len(pdf))).lastrowid
+            c.execute("UPDATE scan_modes SET print_job=? WHERE job=?", (child,i))
+            store_document(c,child,pdf,entries)
+            acknowledge(c,child,"customer")
+            c.execute("DELETE FROM drafts WHERE job=?",(i,))
+            return redirect("/",303)
         c.execute("""UPDATE jobs SET state='review',pages=?,size=?,key=NULL,token=NULL
                      WHERE id=?""",(sum(n for _,n in entries),len(pdf),i))
         store_document(c,i,pdf,entries)
@@ -745,7 +783,16 @@ def register():
         c.execute("BEGIN IMMEDIATE")
         i = c.execute("INSERT INTO jobs(created,state,pages) VALUES(?,'waiting',0)", (now(),)).lastrowid
         c.execute("INSERT INTO scans(id,customer) VALUES(?,?)", (i,customer or f"Kunde {i}"))
-        if request.form.get("start")=="now":
+        mode = request.form.get("mode")
+        if mode in ("combo","direct"):
+            c.execute("INSERT INTO scan_modes(job,mode) VALUES(?,?)",(i,mode))
+        if mode=="direct":
+            if request.form.get("ack")!="v1":
+                abort(400)
+            c.execute("UPDATE jobs SET state='scan',token=? WHERE id=?", (secrets.token_hex(20),i))
+            c.execute("UPDATE scans SET customer='Direktscan' WHERE id=?",(i,))
+            acknowledge(c,i,"counter")
+        elif mode!="wait" and request.form.get("start")=="now":
             if active():
                 flash("Ein anderer Auftrag ist aktiv. Der Scan wurde vorgemerkt.")
             else:
@@ -774,7 +821,11 @@ def select_scan(i):
 
 
 def current_scan(i):
-    job = active()
+    job = db().execute("""SELECT j.* FROM jobs j JOIN scan_modes m ON m.job=j.id
+        WHERE j.id=? AND mode='direct' AND state='scan'""",(i,)).fetchone()
+    if job and request.endpoint!="append_scan":
+        abort(409)
+    job = job or active()
     if (not job or job["id"] != i or job["state"] not in ("scan","released")
             or request.form.get("generation") != job["token"]
             or request.form.get("pages", type=int) != job["pages"]):
@@ -788,6 +839,7 @@ def manage_scan(i, action):
         c.execute("BEGIN IMMEDIATE")
         job = current_scan(i)
         if action == "pause":
+            c.execute("DELETE FROM drafts WHERE job=?",(i,))
             c.execute("UPDATE jobs SET state='waiting',key=NULL,token=NULL WHERE id=?", (i,))
             c.execute("UPDATE scans SET pin=NULL WHERE id=?", (i,))
         elif action == "release" and job["state"] == "scan" and job["pages"] and request.form.get("approve") == "yes":
