@@ -1,52 +1,60 @@
 {% extends "base.html" %}
 {% block head %}<script defer src="/static/live.js"></script>{% endblock %}
 {% block body %}
-{% macro remove(id,text) %}<form method="post" action="/delete/{{id}}">{{csrf()}}<button class="danger">{{text}}</button></form>{% endmacro %}
 {% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
 {% if prices %}
-<small>Verwaltung / Abrechnung</small><h1>Preise</h1><p>Die Vorschau zeigt den Gesamtpreis je Auftrag. Änderungen gelten nach dem Speichern.</p>
+<a href="/">← Aufträge</a><h1>Preise</h1><p>Beträge in Euro pro Seite.</p>
 <form action="/prices" method="post">{{csrf()}}
 {% for key,title in [('print','Drucken'),('scan','Scannen')] %}
 <section><h2>{{title}}</h2><div class="pair">
 {% for suffix,label in [('_first','Erste Seite'),('_next','Jede weitere')] %}
 {% set k=key+suffix %}<label>{{label}} (€)<input name="{{k}}" inputmode="decimal" placeholder="Offen" maxlength="7" value="{{(rates[k]|euro).split(' ')[0] if rates[k]!=none else ''}}" {% if k!='print_next' %}required{% endif %}></label>
-{% endfor %}</div><div class="examples" data-example="{{key}}">
-{% for n in [1,2,3,5,10] %}<div class="row"><span>{{n}} {{'Seite' if n==1 else 'Seiten'}}</span><b data-count="{{n}}"></b></div>{% endfor %}</div></section>{% endfor %}
+{% endfor %}</div><details><summary>Preisbeispiele</summary><div class="examples" data-example="{{key}}">
+{% for n in [1,2,3,5,10] %}<div class="row"><span>{{n}} {{'Seite' if n==1 else 'Seiten'}}</span><b data-count="{{n}}"></b></div>{% endfor %}</div></details></section>{% endfor %}
 <p>Die erste Seite zählt einmal pro Auftrag. Weitere Exemplare zählen mit allen Seiten. Für einen Pauschalpreis trägst du bei „Jede weitere“ 0,00 ein.</p>
 <button>Preise speichern</button></form>
 {% else %}
-<small>Flößer Lädle · {{printer}}</small><h1>Aufträge</h1>
-<div class="layout"><aside>
-<section class="start"><small>Vom eigenen Gerät</small><h2>Direktdruck</h2>
-<a class="openjob" href="/direct">Dateien drucken →</a></section>
-{% if job %}
-<section class="start" {% if job.state=='open' %}data-refresh{% endif %}><small>Aktiver Auftrag · #{{job.id}}</small>
-<h2>{{job.customer or "Wartet auf Upload"}}</h2><a class="openjob" href="/orders/{{job.id}}">Auftrag öffnen →</a></section>
-{% else %}
-<section class="start"><small>Kundenservice</small><h2>Neuer Auftrag</h2><form method="post" action="/new">{{csrf()}}<button>＋ Kunden-QR erstellen</button></form></section>
-{% endif %}
-<section class="center"><h2>Kunden-WLAN · Printly</h2>
+<div class="row heading"><h1>Aufträge</h1>
+<button class="wifi" data-dialog="wifi">{{icon('wifi')}} WLAN</button></div>
+<dialog id="wifi" aria-labelledby="wifi-title">
+<form method="dialog"><button class="close" aria-label="Schließen">×</button></form>
+<h2 id="wifi-title">Kunden-WLAN</h2>
 <img src="/wifi.png" alt="WLAN-Code für Printly"><strong>http://printly.local</strong>
-<p>Verbinden und den vierstelligen Kundencode eingeben oder den Auftrag scannen.</p>
-{% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}</section>
-<section><h2>Scan vormerken</h2>
-<form method="post" action="/scans">{{csrf()}}<label>Kunde oder Kürzel<input required maxlength="40" name="customer" placeholder="z. B. A12" autocomplete="off"></label>
-<button class="sub">＋ Scan anlegen</button></form>
-<a href="/devices">Geräte auswählen →</a></section>
-<p data-missing {% if rates.print_next!=none %}hidden{% endif %}><a href="/?view=prices">Preis für weitere Druckseiten festlegen →</a></p>
-</aside>
+<p>WLAN-Code scannen, dann auf dem Handy den Kundencode eingeben.</p>
+{% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}
+</dialog>
+<div class="quick">
+{% if job %}<a class="primary" href="/orders/{{job.id}}" {% if job.state=='open' %}data-refresh{% endif %}>{{icon('phone')}}<span>Auftrag #{{job.id}}<small>Fortsetzen</small></span></a>
+{% else %}<form method="post" action="/new">{{csrf()}}<button class="primary">{{icon('phone')}}<span>Kundendruck<small>Code erstellen</small></span></button></form>{% endif %}
+<a href="/direct">{{icon('print')}}<span>Direktdruck<small>Eigene Datei</small></span></a>
+<button data-dialog="scan">{{icon('scan')}}<span>Scannen<small>{{'Vormerken' if job else 'Neuer Scan'}}</small></span></button>
+</div>
+<dialog id="scan" aria-labelledby="scan-title">
+<form method="dialog"><button class="close" aria-label="Schließen">×</button></form>
+<h2 id="scan-title">Neuer Scan</h2>
+<form method="post" action="/scans">{{csrf()}}
+<label>Name oder Kürzel<input autofocus name="customer" maxlength="40" placeholder="Optional" autocomplete="off"></label>
+{% if job %}<p>Auftrag #{{job.id}} ist aktiv. Du kannst den nächsten Kunden vormerken.</p>{% endif %}
+<button name="start" value="{{'wait' if job else 'now'}}">{{'Vormerken' if job else 'Scan starten'}}</button>
+{% if not job %}<button class="plain" name="start" value="wait">Nur vormerken</button>{% endif %}
+</form></dialog>
+{% if not ready %}<p class="muted">Kunden-WLAN wird vorbereitet · {{status if status.startswith('Fehler') else 'Direktdruck verfügbar'}}</p>{% endif %}
+<a class="hint" data-missing {% if rates.print_next!=none %}hidden{% endif %} href="/?view=prices">Preis für Folgeseiten festlegen →</a>
 <div class="queue">
 {% set states=dict(completed="Abgeschlossen",open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
-<div class="filters"><button data-filter="all" aria-pressed="true">Alle · {{jobs|length}}</button><button data-filter="print">Druck</button><button data-filter="scan">Scan</button><button data-filter="completed">Abgeschlossen</button></div>
-<input type="search" aria-label="Aufträge durchsuchen" placeholder="Nummer, Kunde oder Datei suchen">
+{% set opened=jobs|rejectattr('state','in',['completed','expired'])|list %}
+<div class="filters"><button data-filter="active" aria-pressed="true">Offen · {{opened|length}}</button><button data-filter="completed">Erledigt</button><button data-filter="all">Alle</button></div>
+<div class="tools">
+<input type="search" aria-label="Aufträge durchsuchen" placeholder="Nr., Kunde oder Datei">
+<select aria-label="Auftragsart" id="type"><option value="">Alle Arten</option><option value="print">Druck</option><option value="scan">Scan</option></select></div>
 {% for j in jobs %}
 <a class="order" data-kind="{{j.kind}}" data-state="{{j.state}}" href="/orders/{{j.id}}">
 <div class="row"><small>#{{j.id}} · {{'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
 <div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b>
 <strong {% if j.pages and j.state in ["scan","waiting","review"] %}data-live-units="{{j.units}}"{% endif %}>{{j.amount|euro if j.amount!=none else ('Preis offen' if j.pages else '–')}}</strong></div>
-<div class="row"><small>{{j.units}} {{'Seite' if j.units==1 else 'Seiten'}} · {{j.files|length if j.files else '–' if j.pages else 0}} {{'Datei' if j.files|length==1 else 'Dateien'}}</small><span>Öffnen →</span></div>
+<div class="row"><small>{{j.units}} {{'Seite' if j.units==1 else 'Seiten'}} · {{j.files|length if j.files else '–' if j.pages else 0}} {{'Datei' if j.files|length==1 else 'Dateien'}}</small>{{icon('arrow')}}</div>
 <span hidden>{% for f in j.files %} {{f.name}}{% endfor %}</span></a>
 {% endfor %}
-<section id="empty" {% if jobs %}hidden{% endif %}><h2>Keine Aufträge</h2><p>Hier erscheinen Druck- und Scanaufträge der letzten 24 Stunden.</p></section>
-</div></div>
+<section id="empty" {% if jobs %}hidden{% endif %}><h2>Keine offenen Aufträge</h2><p>Starte oben einen Druck oder Scan.</p></section>
+</div>
 {% endif %}{% endblock %}
