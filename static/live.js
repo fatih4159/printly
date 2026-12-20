@@ -1,21 +1,45 @@
 const search = document.querySelector('[type=search]');
 const filters = document.querySelectorAll('[data-filter]');
-let kind = 'all';
+const typeFilter = document.querySelector('#type');
+let kind = 'active';
 function filterOrders() {
-  let count = 0;
+  let count=0;
+  const query=search.value.trim().toLowerCase();
   for (const row of document.querySelectorAll('.order')) {
-    row.hidden = (kind !== 'all' && row.dataset.kind !== kind && row.dataset.state !== kind) ||
-      !row.textContent.toLowerCase().includes(search.value.trim().toLowerCase());
+    const state=row.dataset.state;
+    const match=kind==='active' ? !['completed','expired'].includes(state) : kind==='all'||state===kind;
+    row.hidden=!match || (typeFilter.value && row.dataset.kind!==typeFilter.value) ||
+      !row.textContent.toLowerCase().includes(query);
     if (!row.hidden) count++;
   }
-  document.querySelector('#empty').hidden = count > 0;
+  const empty=document.querySelector('#empty');
+  empty.hidden=count>0;
+  empty.querySelector('h2').textContent=query||typeFilter.value?'Keine Treffer':
+    kind==='active'?'Keine offenen Aufträge':kind==='completed'?'Noch nichts abgeschlossen':'Keine Aufträge';
+  empty.querySelector('p').textContent=query||typeFilter.value?'Ändere die Suche oder den Filter.':
+    kind==='active'?'Starte oben einen Druck oder Scan.':'Hier findest du Aufträge der letzten 24 Stunden.';
 }
-search?.addEventListener('input', filterOrders);
+if (search) {
+  search.addEventListener('input',filterOrders);
+  typeFilter.addEventListener('change',filterOrders);
+  window.addEventListener('pageshow',filterOrders);
+  filterOrders();
+}
 filters.forEach(button => button.onclick = () => {
-  kind = button.dataset.filter;
-  filters.forEach(x => x.setAttribute('aria-pressed',String(x === button)));
+  kind=button.dataset.filter;
+  filters.forEach(x => x.setAttribute('aria-pressed',String(x===button)));
   filterOrders();
 });
+for (const button of document.querySelectorAll('[data-dialog]')) {
+  button.onclick=()=>document.getElementById(button.dataset.dialog).showModal();
+}
+for (const button of document.querySelectorAll('[data-step]')) {
+  button.onclick=()=>{
+    const field=button.form.elements.copies;
+    field.stepUp(Number(button.dataset.step));
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  };
+}
 const money = cents => (cents/100).toLocaleString('de-DE',{style:'currency',currency:'EUR'});
 const quotes = [...document.querySelectorAll('form[data-pages]')];
 function amount(pages,first,next) {
@@ -105,7 +129,7 @@ if (quotes.length || document.querySelector('[data-live-units],[data-scan-bill]'
   setInterval(syncRates,10000);
 }
 if (document.querySelector('[data-refresh]') || !document.querySelector('nav')) setInterval(() => {
-  if (kind==='all' && !search?.value && !document.querySelector('input:focus, input[name=customer]:not(:placeholder-shown), input:checked:not([value=portrait]), details[open]')) location.reload();
+  if ((!search || (kind==='active' && !typeFilter.value && !search.value)) && !document.hidden && !document.querySelector('dialog[open], input:focus, select:focus, input[name=customer]:not(:placeholder-shown), input:checked:not([value=portrait]), details[open]')) location.reload();
 },4000);
 
 
