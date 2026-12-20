@@ -2,6 +2,7 @@
 {% block head %}{% if job.state=='scan' %}<script defer src="/static/live.js"></script>{% endif %}{% endblock %}
 {% block body %}
 <section><small>Flößer Lädle · Scan #{{job.id}}</small>
+{% if combo %}<p><a href="/?print=1">Druckdateien hochladen →</a></p>{% elif combo is defined %}{% if printed %}<p>Druckdateien bestätigt ✓</p>{% endif %}{% endif %}
 {% if job.state=='scan' %}
 <h1>Wir bereiten dein PDF vor</h1>
 <p>Bleib im WLAN. Sobald der Scan freigegeben ist, erscheint hier der Download.</p>
@@ -20,4 +21,3 @@
 <p>Falls das WLAN-Fenster keine Downloads unterstützt, öffne <b>http://printly.local/</b> in Safari oder Chrome.</p>
 {% endif %}<a href="/leave">Anderen Auftrag scannen</a></section>
 {% endblock %}
-
