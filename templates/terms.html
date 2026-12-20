@@ -4,7 +4,7 @@
 <details>
 <summary>Hinweise zur Datenverarbeitung</summary>
 <p>Das Flößer Lädle verarbeitet deine Dokumente, Dateinamen und Auftragsdaten lokal, um deinen {{kind}}auftrag auszuführen und bei Bedarf einen Nachdruck zu ermöglichen. Nur mit diesen Daten können wir den Auftrag bearbeiten. Unser Personal kann die Dateien dafür einsehen.</p>
-{% if kind=='Druck' and job %}<p>Das Hochladen speichert Dateien zunächst als Entwurf. Unbestätigte Entwürfe löscht Printly bei Abbruch, bei einem neuen Zugangscode oder nach Ablauf des Uploads (10 Minuten ab Auftragserstellung).</p>{% endif %}
+{% if kind=='Druck' and job %}<p>Das Hochladen speichert Dateien zunächst als Entwurf. Unbestätigte Entwürfe löscht Printly bei Abbruch, bei einem neuen Zugangscode oder nach Ablauf des Uploads ({% if job.state=="open" %}10 Minuten ab Auftragserstellung{% else %}spätestens am Ende der aktiven Scansitzung{% endif %}).</p>{% endif %}
 <p>Printly löscht Auftragsdaten und Dokumente im laufenden Betrieb automatisch, bei einem Ausfall nach dem Neustart. Auch nach Abschluss bleibt ein Nachdruck bis dahin möglich. Für eine frühere Löschung sprich uns am Tresen an. Jeder neue Nachdruck hat eine eigene Frist. Die Frist gilt für Printly. Druckerwarteschlangen, Sicherungskopien und eigene Downloads werden separat verwaltet.</p>
 </details>
 <details>
