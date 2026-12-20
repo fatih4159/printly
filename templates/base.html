@@ -1,8 +1,17 @@
 <!doctype html>
 <html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Printly · Druckservice</title><link rel="stylesheet" href="/static/style.css">
+{% from "icons.html" import icon %}
+{% set admin_ui = session.ok or request.endpoint=='login' %}
+{% if admin_ui %}<link rel="stylesheet" href="/static/admin.css">{% endif %}
 {% block head %}{% endblock %}
-<body><main {% if session.ok and not prices %}class="wide"{% endif %}><header><strong><span>▤</span> Printly</strong>
+<body><main {% if session.ok and not prices and request.endpoint=='home' %}class="wide"{% endif %}><header>
 {% macro csrf() %}<input type="hidden" name="csrf" value="{{session.csrf}}">{% endmacro %}
-{% if session.ok %}<nav><a href="/">Aufträge</a><a href="/?view=prices">Preise</a><a href="/devices">Geräte</a></nav><form method="post" action="/logout">{{csrf()}}<button class="plain">Abmelden</button></form>{% else %}<small>Druckservice</small>{% endif %}</header>
+{% if session.ok %}
+<a class="brand" href="/">{{icon('print')}} Printly</a>
+<nav><details><summary>{{icon('menu')}} Menü</summary>
+<div><a href="/">Aufträge</a><a href="/?view=prices">Preise</a><a href="/devices">Geräte</a>
+<form method="post" action="/logout">{{csrf()}}<button class="plain">Abmelden</button></form></div>
+</details></nav>
+{% else %}<strong><span>▤</span> Printly</strong><small>Druckservice</small>{% endif %}</header>
 {% block body %}{% endblock %}</main></body></html>
