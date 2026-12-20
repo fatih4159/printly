@@ -530,3 +530,59 @@ class Flow(unittest.TestCase):
         with app.admin.app_context():
             self.assertEqual(app.active()["id"],3)
             self.assertEqual(app.db().execute("SELECT customer FROM scans WHERE id=3").fetchone()[0],"Kunde 3")
+
+    def test_direct_scan_is_private(self):
+        self.assertEqual(self.post("/scans",mode="direct").status_code,400)
+        self.post("/scans",mode="direct",ack="v1")
+        with app.admin.app_context():
+            self.assertEqual(app.active()["id"],1)
+            token=app.db().execute("SELECT token FROM jobs WHERE id=2").fetchone()[0]
+        self.assertNotIn(b"Kundencode",self.a.get("/orders/2").data)
+        f=io.BytesIO()
+        Image.new("RGB",(200,300)).save(f,"PNG")
+        f.seek(0)
+        self.post("/scans/2/append",generation=token,pages=0,file=(f,"seite.png"))
+        with self.a.get("/file/2") as response:
+            self.assertEqual(response.status_code,200)
+        self.assertEqual(self.post("/scans/2/release",generation=token,pages=1,approve="yes").status_code,409)
+        self.assertEqual(self.g.post(self.url+"download/2").status_code,403)
+        self.post("/orders/2/complete",state="scan",pages=1,generation=token)
+        with app.admin.app_context():
+            self.assertEqual(app.active()["id"],1)
+            self.assertEqual(app.db().execute("SELECT state FROM jobs WHERE id=2").fetchone()[0],"completed")
+
+    def test_combo_one_session(self):
+        self.post("/delete/1")
+        self.post("/scans",mode="combo",start="now")
+        with app.admin.app_context():
+            self.token=app.active()["token"]
+        self.g.post(self.url+"join",data={"code":self.token})
+        self.g.post(self.url+"confirm-scan",data=dict(generation=self.token,ack="v1"))
+        self.assertIn(b"Druckdateien hochladen",self.g.get(self.url).data)
+        self.fields=dict(generation=self.token,pages=0)
+        self.add_page()
+        f=io.BytesIO()
+        Image.new("RGB",(200,300)).save(f,"PNG")
+        f.seek(0)
+        self.g.post(self.url,data=dict(token=self.token,file=(f,"druck.png")))
+        self.a.get("/orders/2")
+        self.assertEqual(self.confirm(self.url+"?print=1").status_code,303)
+        self.assertIn(b"Druck #3",self.a.get("/orders/2").data)
+        self.assertIn(b"druck.png",self.a.get("/orders/3").data)
+        self.assertEqual(self.g.post(self.url,data=dict(token=self.token)).status_code,403)
+        self.assertEqual(self.g.post(self.url+"download/2").status_code,403)
+        with app.admin.app_context():
+            self.assertEqual(app.active()["token"],self.token)
+
+    def test_combo_print_scanned_pages(self):
+        self.post("/delete/1")
+        self.post("/prices",print_first="0,50",print_next="0,25",scan_first="0,25",scan_next="0,25")
+        self.post("/scans",mode="combo",start="now")
+        with app.admin.app_context():
+            self.fields=dict(generation=app.active()["token"],pages=0)
+        self.post("/confirm-scan",ack="v1",**self.fields)
+        self.add_page()
+        self.post("/scans/2/print-copy",pages=1)
+        page=self.a.get("/orders/2").data
+        self.assertIn(b"Druck #3",page)
+        self.assertIn(b"0,75",page)
