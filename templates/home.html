@@ -24,6 +24,34 @@
 {% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}
 </dialog>
 <div class="quick">
+<button class="primary" data-dialog="client">{{icon('phone')}}<span>Kundenauftrag<small>Mit Kundencode</small></span></button>
+<button data-dialog="direct">{{icon('print')}}<span>Direktauftrag<small>Ohne Kundencode</small></span></button>
+</div>
+{% if job %}<a class="hint" href="/orders/{{job.id}}" {% if job.state=='open' %}data-refresh{% endif %}>Aktiver Auftrag #{{job.id}} · Fortsetzen →</a>{% endif %}
+<dialog id="client" aria-labelledby="client-title">
+<form method="dialog"><button class="close" aria-label="Schließen">×</button></form>
+<h2 id="client-title">Kundenauftrag</h2>
+{% if job %}<p>Auftrag #{{job.id}} ist aktiv. Du kannst einen Scan vormerken. Für einen neuen Druck zuerst den aktiven Auftrag beenden oder pausieren.</p>
+{% else %}<form method="post" action="/new">{{csrf()}}<button>Drucken</button></form>{% endif %}
+<form method="post" action="/scans">{{csrf()}}
+<input type="hidden" name="start" value="{{'wait' if job else 'now'}}">
+<button name="mode" value="scan">Scannen{{' vormerken' if job}}</button>
+<button name="mode" value="combo">Scannen und Drucken{{' vormerken' if job}}</button>
+<label>Name oder Kürzel für Scans<input name="customer" maxlength="40" placeholder="Optional" autocomplete="off"></label>
+{% if not job %}<button class="plain" name="mode" value="wait">Scan nur vormerken</button>{% endif %}
+</form></dialog>
+<dialog id="direct" aria-labelledby="direct-title">
+<form method="dialog"><button class="close" aria-label="Schließen">×</button></form>
+<h2 id="direct-title">Direktauftrag</h2>
+<form action="/direct"><button>Direktdruck</button></form>
+<details><summary>Direktscan</summary>
+<form method="post" action="/scans">{{csrf()}}
+{% from "terms.html" import notice,accept %}{{notice("Scan")}}{{accept()}}
+<button name="mode" value="direct">Direktscan starten</button></form></details>
+</dialog>
+{% if not ready %}<small>{{status or 'WLAN startet …'}}</small>{% endif %}
+</dialog>
+<div class="quick">
 {% if job %}<a class="primary" href="/orders/{{job.id}}" {% if job.state=='open' %}data-refresh{% endif %}>{{icon('phone')}}<span>Auftrag #{{job.id}}<small>Fortsetzen</small></span></a>
 {% else %}<form method="post" action="/new">{{csrf()}}<button class="primary">{{icon('phone')}}<span>Kundendruck<small>Code erstellen</small></span></button></form>{% endif %}
 <a href="/direct">{{icon('print')}}<span>Direktdruck<small>Eigene Datei</small></span></a>
@@ -49,8 +77,8 @@
 <select aria-label="Auftragsart" id="type"><option value="">Alle Arten</option><option value="print">Druck</option><option value="scan">Scan</option></select></div>
 {% for j in jobs %}
 <a class="order" data-kind="{{j.kind}}" data-state="{{j.state}}" href="/orders/{{j.id}}">
-<div class="row"><small>#{{j.id}} · {{'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
-<div class="row"><b>{{j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b>
+<div class="row"><small>#{{j.id}} · {{'Scan + Druck' if j.mode=='combo' else 'Direktscan' if j.mode=='direct' else 'Scan' if j.customer else 'Druck'}} · {{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
+<div class="row"><b>{{("Druck zu #" ~ j.parent) if j.parent else j.customer or (j.files[0].name if j.files else 'Druckauftrag')}}{% if j.files|length>1 %} +{{j.files|length-1}}{% endif %}</b>
 <strong {% if j.pages and j.state in ["scan","waiting","review"] %}data-live-units="{{j.units}}"{% endif %}>{{j.amount|euro if j.amount!=none else ('Preis offen' if j.pages else '–')}}</strong></div>
 <div class="row"><small>{{j.units}} {{'Seite' if j.units==1 else 'Seiten'}} · {{j.files|length if j.files else '–' if j.pages else 0}} {{'Datei' if j.files|length==1 else 'Dateien'}}</small>{{icon('arrow')}}</div>
 <span hidden>{% for f in j.files %} {{f.name}}{% endfor %}</span></a>
