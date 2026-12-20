@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% block body %}{% from "terms.html" import notice,accept %}
+{% if job.state!="open" %}<a href="/">← Zum Scan</a>{% endif %}
 <section><small>Flößer Lädle · Auftrag #{{job.id}}</small>
 {% if done %}<h1>Auftrag bestätigt ✓</h1><p>Du kannst das WLAN verlassen. Wir prüfen deinen Auftrag am Tresen.</p>
 {% else %}<h1>Deine Dokumente</h1>
