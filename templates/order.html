@@ -11,28 +11,28 @@
 {% if job and j.id==job.id %}
 <section class="center" {% if not ready or job.state=="open" %}data-refresh{% endif %}><small>#{{job.id}} · noch {{(left+59)//60}} Min.</small>
 {% if ready %}
-<details><summary>1 · Mit WLAN Printly verbinden</summary>
+<details><summary>WLAN-Code anzeigen</summary>
 <img src="/wifi.png" alt="WLAN-Zugang"><p>Ohne Internet verbunden bleiben. Im Browser http://printly.local öffnen.</p></details>
 <h2>Kundencode</h2>
 {% if locked %}<p role="alert">Code gesperrt. Bitte einen neuen Code erzeugen.</p>
 {% else %}<strong class="customer-code">{{job.key}}</strong>
 <p>Auf <b>printly.local</b> eingeben.</p>{% endif %}
-<img src="/qr/{{job.id}}" alt="Auftragscode für Auftrag {{job.id}}">
+<details><summary>Auftrags-QR anzeigen</summary><img src="/qr/{{job.id}}" alt="Auftragscode für Auftrag {{job.id}}"></details>
 <details><summary>Zugang erneuern</summary>
 <p>Der alte Code, der QR-Code und bestehende Kundensitzungen werden ungültig. Unbestätigte Uploads werden gelöscht.</p>
 <form method="post" action="/orders/{{job.id}}/renew-code">{{csrf()}}
 <input type="hidden" name="generation" value="{{job.token}}">
 <button>Neuen Kundencode erzeugen</button></form></details>
 {% else %}<h2>WLAN startet …</h2><p>{{status if status.startswith('Fehler') else 'Bitte kurz warten.'}}</p>{% endif %}
-{% if job.state=="open" %}{{remove(job.id,"Upload abbrechen")}}{% endif %}</section>
+{% if job.state=="open" %}<details><summary>Upload abbrechen</summary>{{remove(job.id,"Abbrechen und löschen")}}</details>{% endif %}</section>
 {% endif %}
-<section><h2>Dokumente</h2>
+{% if j.pages %}<section><h2>Dokumente</h2>
 {% if j.pages %}<p>{{j.pages}} {{'Seite' if j.pages==1 else 'Seiten'}} · {{((j.size or 0)/1048576)|round(2)}} MB</p>
 {% else %}<p>Noch keine Dateien vorhanden.</p>{% endif %}
-{% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}
+{% if j.files|length>2 %}<details><summary>{{j.files|length}} Dateien anzeigen</summary>{% endif %}{% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}{% if j.files|length>2 %}</details>{% endif %}
 {% if retained and j.pages and j.state in ['completed','sent','review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
 {% if j.customer and j.pages %}
-<form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
+<details><summary>Scan drucken</summary><form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
 <input type="hidden" name="pages" value="{{j.pages}}">
 {% if j.state in ["completed","released"] and groups|length>1 %}
 <input type="hidden" name="plan" value="{{groups|tojson}}">
@@ -40,14 +40,14 @@
 {% for group in groups %}<option value="{{loop.index}}">PDF {{loop.index}} · Seiten {{group|join(', ')}}</option>{% endfor %}
 </select></label>{% endif %}
 <button class="sub">Scan drucken →</button>
-<small>Öffnet einen eigenen Druckauftrag. Der Scan bleibt erhalten.</small></form>
+<small>Öffnet einen eigenen Druckauftrag. Der Scan bleibt erhalten.</small></form></details>
 {% endif %}
-{% if j.receipt %}<p>{{j.receipt}}</p>{% endif %}
-</section></div>
+{% if j.receipt %}{% if j.state=="unknown" %}<p role="alert">{{j.receipt}}</p>{% else %}<small>{{j.receipt}}</small>{% endif %}{% endif %}
+</section>{% endif %}</div>
 <div>
 {% if j.state!="review" and j.pages %}{% include "receipt.html" %}{% endif %}
 {% if job and j.id==job.id and j.customer %}{% include "scans.html" %}{% endif %}
-{% if j.state not in ['open','scan','released'] %}
+{% if j.state not in ['open','scan','released','sending','expired'] and not (j.customer and j.state=='completed') %}
 <section>
 {% if j.state=="review" %}<h2>Druckoptionen</h2>{% endif %}
 {% if j.orientation %}<p>{{j.copies}} Ex. · {{'Querformat' if j.orientation=='landscape' else 'Hochformat'}}</p>{% endif %}
@@ -56,21 +56,21 @@
 <input type="hidden" name="target" value="{{target}}"><p>Druckziel · {{printer}}</p><fieldset><legend>Ausrichtung · A4</legend><div class="pair">
 <label><input type="radio" name="orientation" value="portrait" checked> Hochformat</label>
 <label><input type="radio" name="orientation" value="landscape"> Querformat</label></div></fieldset>
-<label>Exemplare<input type="number" name="copies" required min="1" max="20" value="1"></label>
+<div class="row copies"><label for="copies">Exemplare</label><div><button type="button" class="sub" data-step="-1" aria-label="Weniger Exemplare">−</button><input id="copies" type="number" inputmode="numeric" name="copies" required min="1" max="20" value="1"><button type="button" class="sub" data-step="1" aria-label="Mehr Exemplare">+</button></div></div>
 <input type="hidden" name="tariff" value="{{rates.print_first}}:{{rates.print_next if rates.print_next!=none else ''}}">
 {% include "receipt.html" %}
 <p role="status" data-change hidden>Preise aktualisiert. Bitte den Betrag erneut prüfen.</p>
 <label><input type="checkbox" name="approve" value="yes" required> Druck freigeben</label>
 <button>Drucken</button></form>
 {% elif j.state=="waiting" %}
-{% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Auswählen &amp; QR-Code starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
+{% if not job %}<form action="/scans/{{j.id}}/select" method="post">{{csrf()}}<button>Scan starten</button></form>{% else %}<p>Zuerst den aktiven Auftrag pausieren oder beenden.</p>{% endif %}
 {% elif j.state=="unknown" %}<form method="post" action="/reset/{{j.id}}">{{csrf()}}<button>Drucker geprüft · Freigabe zurücksetzen</button></form>
 {% elif j.state in ["sent","completed"] and not j.customer %}{% if retained %}
-<h2>Nachdruck</h2><form method="post" action="/orders/{{j.id}}/reprint">{{csrf()}}
+<details><summary>Erneut drucken</summary><form method="post" action="/orders/{{j.id}}/reprint">{{csrf()}}
 {% for f in j.files %}<label><input type="checkbox" name="entry" value="{{loop.index0}}" checked> {{f.name}} · {{f.pages}} S.</label>
 {% else %}<input type="hidden" name="entry" value="0">{% endfor %}
 <p>Die Auswahl öffnet einen neuen Druckauftrag mit aktuellen Preisen. Erst nach Freigabe wird gedruckt.</p>
-<button>Erneut drucken →</button></form>
+<button>Zu den Druckoptionen →</button></form></details>
 {% else %}<p>Die PDF ist nicht mehr verfügbar.</p>{% endif %}{% endif %}
 
 </section>{% endif %}
@@ -81,7 +81,7 @@
 <input type="hidden" name="state" value="{{j.state}}">
 <input type="hidden" name="pages" value="{{j.pages}}">
 {% if job and job.id==j.id %}<input type="hidden" name="generation" value="{{job.token}}">{% endif %}
-<button>{{'Ohne Druck abschließen' if j.state=='review' else 'Auftrag abschließen'}}</button>
+<button {% if j.state in ['review','scan','waiting'] %}class="plain"{% endif %}>{{'Ohne Druck abschließen' if j.state=='review' else 'Auftrag abschließen'}}</button>
 </form>
 {% if j.customer %}<p>Der Kundenzugang endet beim Abschluss.</p>{% endif %}
 {% endif %}
