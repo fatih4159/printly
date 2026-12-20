@@ -6,9 +6,15 @@
 {% set states=dict(completed="Abgeschlossen",open="Wartet auf Upload",review="Zur Freigabe",sending="Übergabe läuft",sent="Übergeben",unknown="Druckstatus unklar",expired="Abgelaufen",waiting="Vorgemerkt",scan="Scan aktiv",released="Freigegeben") %}
 <a href="/">← Alle Aufträge</a>
 <div class="row"><small>{{j.stamp}}</small><i class="{{j.state}}">{{states[j.state]}}</i></div>
-<h1>{{"Scan" if j.customer else "Druck"}} #{{j.id}}{% if j.customer %} · {{j.customer}}{% endif %}</h1>
+<h1>{{"Scan + Druck" if j.mode=="combo" else "Direktscan" if j.mode=="direct" else "Scan" if j.customer else "Druck"}} #{{j.id}}{% if j.customer and j.mode!="direct" %} · {{j.customer}}{% endif %}</h1>
 <div class="layout detail"><div>
-{% if job and j.id==job.id %}
+{% if j.parent %}<section><a href="/orders/{{j.parent}}">← Zum Kombiauftrag #{{j.parent}}</a></section>{% endif %}
+{% if j.mode=="combo" %}<section>
+{% if j.child %}<a href="/orders/{{j.child}}">Druck #{{j.child}} prüfen →</a>
+<p>Druck · {{j.print_amount|euro if j.print_amount!=none else 'Preis offen'}}</p>
+{% if j.combined!=none %}<strong>Scan und Druck · {{j.combined|euro}}</strong>{% endif %}
+{% elif j.state in ['scan','released'] %}<p>Der Kunde kann Druckdateien mit demselben Code hochladen.</p><a href="/orders/{{j.id}}">Upload prüfen ↻</a>{% endif %}</section>{% endif %}
+{% if job and j.id==job.id and j.mode!="direct" %}
 <section class="center" {% if not ready or job.state=="open" %}data-refresh{% endif %}><small>#{{job.id}} · noch {{(left+59)//60}} Min.</small>
 {% if ready %}
 <details><summary>WLAN-Code anzeigen</summary>
@@ -32,7 +38,7 @@
 {% if j.files|length>2 %}<details><summary>{{j.files|length}} Dateien anzeigen</summary>{% endif %}{% for f in j.files %}<div class="row file"><b>{{f.name}}</b><small>{{f.pages}} S.</small></div>{% endfor %}{% if j.files|length>2 %}</details>{% endif %}
 {% if retained and j.pages and j.state in ['completed','sent','review','unknown','scan','released','waiting'] %}<a href="/file/{{j.id}}">Gesamtes PDF prüfen ↗</a>{% endif %}
 {% if j.customer and j.pages %}
-<details><summary>Scan drucken</summary><form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
+<details {% if j.mode=="combo" and not j.child %}open{% endif %}><summary>Scan drucken</summary><form method="post" action="/scans/{{j.id}}/print-copy">{{csrf()}}
 <input type="hidden" name="pages" value="{{j.pages}}">
 {% if j.state in ["completed","released"] and groups|length>1 %}
 <input type="hidden" name="plan" value="{{groups|tojson}}">
@@ -40,7 +46,7 @@
 {% for group in groups %}<option value="{{loop.index}}">PDF {{loop.index}} · Seiten {{group|join(', ')}}</option>{% endfor %}
 </select></label>{% endif %}
 <button class="sub">Scan drucken →</button>
-<small>Öffnet einen eigenen Druckauftrag. Der Scan bleibt erhalten.</small></form></details>
+<small>{% if j.mode=="combo" and not j.child %}Ohne begonnenen Upload wird der Scan zur Druckvorlage für diesen Auftrag.{% else %}Öffnet einen eigenen Druckauftrag. Der Scan bleibt erhalten.{% endif %}</small></form></details>
 {% endif %}
 {% if j.receipt %}{% if j.state=="unknown" %}<p role="alert">{{j.receipt}}</p>{% else %}<small>{{j.receipt}}</small>{% endif %}{% endif %}
 </section>{% endif %}</div>
@@ -83,7 +89,7 @@
 {% if job and job.id==j.id %}<input type="hidden" name="generation" value="{{job.token}}">{% endif %}
 <button {% if j.state in ['review','scan','waiting'] %}class="plain"{% endif %}>{{'Ohne Druck abschließen' if j.state=='review' else 'Auftrag abschließen'}}</button>
 </form>
-{% if j.customer %}<p>Der Kundenzugang endet beim Abschluss.</p>{% endif %}
+{% if j.customer and j.mode!="direct" %}<p>Der Kundenzugang endet beim Abschluss.</p>{% endif %}
 {% endif %}
 {% if retained %}<small>Für Nachdrucke verfügbar bis {{j.expires}} Uhr.</small>{% endif %}
 <details><summary>Auftrag löschen</summary><p>Der Auftrag und seine Dokumente werden sofort entfernt.</p>{{remove(j.id,"Endgültig löschen")}}</details>
