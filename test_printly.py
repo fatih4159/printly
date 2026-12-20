@@ -519,3 +519,14 @@ class Flow(unittest.TestCase):
         self.add_page()
         with app.admin.app_context():
             self.assertEqual(app.db().execute("SELECT channel FROM acknowledgements WHERE job=2").fetchone()[0],"counter")
+
+    def test_quick_scan_respects_active_job(self):
+        self.post("/scans",customer="",start="now")
+        with app.admin.app_context():
+            self.assertEqual(app.active()["id"],1)
+            self.assertEqual(app.db().execute("SELECT state FROM jobs WHERE id=2").fetchone()[0],"waiting")
+        self.post("/delete/1")
+        self.post("/scans",customer="",start="now")
+        with app.admin.app_context():
+            self.assertEqual(app.active()["id"],3)
+            self.assertEqual(app.db().execute("SELECT customer FROM scans WHERE id=3").fetchone()[0],"Kunde 3")
