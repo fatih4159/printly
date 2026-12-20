@@ -1,0 +1,70 @@
+:root{--ink:#152e43;--muted:#54697c;--blue:#174fbe;--soft:#ecf3ff}
+body{background:#f5f7fb}
+.wide{max-width:920px}
+header{margin-bottom:18px;padding-bottom:10px}
+.brand,nav summary,.wifi{display:flex;align-items:center;gap:8px;line-height:1}
+.brand{font-size:23px;letter-spacing:-1px;font-weight:800;color:var(--ink);padding:4px 0}
+.brand svg{box-sizing:content-box;background:var(--blue);color:white;padding:7px;border-radius:12px}
+.brand:hover,a.order:hover,.quick a:hover{text-decoration:none}
+nav{flex:0 0 auto;position:relative}
+nav summary{min-height:44px;color:var(--ink);font-weight:650}
+nav summary::-webkit-details-marker{display:none}
+nav details>div{position:absolute;top:100%;right:0;width:190px;background:white;box-shadow:0 10px 40px #102f4924;border:1px solid var(--line);border-radius:16px;padding:8px;z-index:5}
+nav a,nav .plain{display:block;color:var(--ink);margin:0;text-align:left;padding:12px}
+nav a:hover,nav button:hover{background:var(--soft);border-radius:10px}
+nav form{border-top:1px solid var(--line)}
+h1{font-size:clamp(26px,4vw,36px);margin-bottom:16px}
+.heading{margin-bottom:15px}
+.heading h1{margin:0}
+.wifi{width:auto;min-height:44px;padding:9px 13px;background:white;border:1px solid var(--line);color:var(--blue);font-size:14px;margin:0}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.quick button,.quick a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;height:100%;min-height:94px;width:100%;background:white;color:var(--ink);padding:12px 1px;border:1px solid var(--line);border-radius:16px;font-size:clamp(12px,3.55vw,16px);font-weight:700;letter-spacing:-.03em;text-align:center;margin:0}
+.quick .primary{background:var(--blue);color:white;border-color:transparent}
+.quick svg{color:var(--blue)}
+.quick .primary svg{color:white}
+.quick small{display:none}
+.quick a:hover,.quick button:hover{border-color:var(--blue);box-shadow:0 4px 15px #174fbe15}
+dialog{border:none;border-radius:22px;width:min(420px,93vw);padding:22px;color:var(--ink)}
+dialog::backdrop{background:#10233f80}
+dialog .close{float:right;font-size:26px;line-height:1;width:44px;min-height:44px;margin:-8px -8px 0 0;padding:0;background:var(--soft);color:var(--ink)}
+#wifi{text-align:center}
+.hint{font-size:14px;padding-top:0}
+.filters{grid-template-columns:repeat(3,minmax(0,1fr));background:#e6ecf4}
+.filters button{font-size:14px;min-width:0;padding:5px}
+.tools{display:grid;grid-template-columns:minmax(0,1fr) 118px;align-items:center;gap:8px;margin:12px 0}
+.tools input[type=search],.tools select{margin:0;min-width:0;font-size:15px;height:46px}
+a.order{padding:14px 16px;margin-bottom:9px;border-radius:15px}
+a.order .row{margin-bottom:4px}
+a.order .row:last-of-type{margin-bottom:0}
+a.order svg{width:18px;height:18px;color:var(--muted)}
+.order strong{font-variant-numeric:tabular-nums}
+.order small{font-weight:500}
+section{padding:16px;border-radius:16px}
+section>h2:first-child{margin-top:0}
+section p{font-size:15px;line-height:1.45;margin:10px 0}
+details summary{min-height:44px;cursor:pointer;color:var(--blue)}
+.copies{margin:12px 0}
+.copies div{display:flex;align-items:center;gap:5px}
+.copies button{width:44px;font-size:20px;padding:0}
+.copies #copies{width:54px;text-align:center;appearance:textfield;padding:4px}
+#copies::-webkit-inner-spin-button,#copies::-webkit-outer-spin-button{appearance:none}
+.bill{padding:12px 16px}
+.bill h2{font-size:17px}
+.bill .row{margin:5px 0}
+.bill .total{padding-top:8px}
+.bill .total strong{font-size:24px}
+:focus-visible{outline:3px solid #4278f7;outline-offset:3px}
+@media(min-width:620px){
+.quick a,.quick button{flex-direction:row;text-align:left;gap:13px;font-size:17px}
+.quick small{display:block;font-weight:500;letter-spacing:0}
+.quick .primary small{color:#e4eeff}
+.quick svg{width:28px;height:28px}
+.queue{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.queue .filters,.queue .tools{margin:0}
+.queue .order,.queue section{grid-column:1/-1;margin:0}
+a.order{display:grid;grid-template-columns:1fr 1.35fr .85fr;align-items:center;gap:16px;padding:14px 18px}
+a.order .row{margin:0;min-width:0}
+a.order .row:first-child{flex-direction:column;align-items:start;gap:3px}
+a.order .row b{min-width:0}
+}
+@media(max-width:365px){main{padding:12px}.quick{gap:5px}.quick button,.quick a{font-size:12px}.filters button{font-size:13px}}
