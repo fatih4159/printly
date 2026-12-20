@@ -17,7 +17,7 @@ h1{font-size:clamp(26px,4vw,36px);margin-bottom:16px}
 .heading{margin-bottom:15px}
 .heading h1{margin:0}
 .wifi{width:auto;min-height:44px;padding:9px 13px;background:white;border:1px solid var(--line);color:var(--blue);font-size:14px;margin:0}
-.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:20px}
+.quick{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:20px}
 .quick button,.quick a{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:9px;height:100%;min-height:94px;width:100%;background:white;color:var(--ink);padding:12px 1px;border:1px solid var(--line);border-radius:16px;font-size:clamp(12px,3.55vw,16px);font-weight:700;letter-spacing:-.03em;text-align:center;margin:0}
 .quick .primary{background:var(--blue);color:white;border-color:transparent}
 .quick svg{color:var(--blue)}
@@ -68,3 +68,6 @@ a.order .row:first-child{flex-direction:column;align-items:start;gap:3px}
 a.order .row b{min-width:0}
 }
 @media(max-width:365px){main{padding:12px}.quick{gap:5px}.quick button,.quick a{font-size:12px}.filters button{font-size:13px}}
+
+#direct summary{background:var(--blue);color:white;border-radius:12px;padding:14px;text-align:center}
+#client button:not(.close),#direct button:not(.close){margin:6px 0}
