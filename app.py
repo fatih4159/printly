@@ -739,24 +739,36 @@ def reprint(i):
 @admin.post("/scans")
 def register():
     customer = request.form.get("customer", "").strip()
-    if not 1 <= len(customer) <= 40:
+    if len(customer)>40:
         abort(400)
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         i = c.execute("INSERT INTO jobs(created,state,pages) VALUES(?,'waiting',0)", (now(),)).lastrowid
-        c.execute("INSERT INTO scans(id,customer) VALUES(?,?)", (i,customer))
+        c.execute("INSERT INTO scans(id,customer) VALUES(?,?)", (i,customer or f"Kunde {i}"))
+        if request.form.get("start")=="now":
+            if active():
+                flash("Ein anderer Auftrag ist aktiv. Der Scan wurde vorgemerkt.")
+            else:
+                start_scan(c,i)
     return redirect(f"/orders/{i}")
+
+
+def start_scan(c,i):
+    if not c.execute("""UPDATE jobs SET state='scan', key=?,token=?
+            WHERE id=? AND state='waiting'""", (customer_code(),secrets.token_hex(20),i)).rowcount:
+        abort(409)
+    c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
+    c.execute("UPDATE scans SET started=?,pin=?,attempts=0 WHERE id=?",
+              (now(),f"{secrets.randbelow(1000000):06}",i))
 
 
 @admin.post("/scans/<int:i>/select")
 def select_scan(i):
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
-        if active() or not c.execute("""UPDATE jobs SET state='scan', key=?,token=?
-            WHERE id=? AND state='waiting'""", (customer_code(),secrets.token_hex(20),i)).rowcount:
+        if active():
             abort(409)
-        c.execute("DELETE FROM access_attempts WHERE job=?",(i,))
-        c.execute("UPDATE scans SET started=?,pin=?,attempts=0 WHERE id=?",
-                  (now(),f"{secrets.randbelow(1000000):06}",i))
+        start_scan(c,i)
     sync()
     return redirect(f"/orders/{i}")
 
