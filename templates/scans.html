@@ -12,7 +12,7 @@
 {{notice("Scan",job)}}{{accept(true)}}<button>Bestätigung erfassen</button></form></details>
 {% else %}
 
-{% if job.pages %}<a href="/file/{{job.id}}">PDF prüfen ↗</a>{% endif %}
+{% if job.pages %}<a href="/file/{{job.id}}">{{"PDF öffnen und speichern" if j.mode=="direct" else "PDF prüfen ↗"}}</a>{% endif %}
 {% if job.state == "scan" %}
 <form method="post" action="/scans/{{job.id}}/append">{{fields()}}
 <small>Scanner · {{scanner}}</small><input type="hidden" name="scanner" value="{{scanner}}">
@@ -24,7 +24,7 @@
 <details><summary>PDF oder Bild hinzufügen</summary>
 <form method="post" enctype="multipart/form-data" action="/scans/{{job.id}}/append">{{fields()}}
 <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required><button>Zum Scan hinzufügen</button></form></details>
-{% if job.pages %}
+{% if job.pages and j.mode!="direct" %}
 <form method="post" action="/scans/{{job.id}}/release">{{fields()}}
 <details><summary>PDF-Aufteilung ändern</summary>
 {% if job.pages>1 %}
@@ -52,6 +52,6 @@
 <form method="post" action="/scans/{{job.id}}/revoke">{{fields()}}<button>Freigabe zurückziehen</button></form>
 {% endif %}
 {% endif %}
-<form method="post" action="/scans/{{job.id}}/pause">{{fields()}}<button class="plain">Pausieren &amp; Kunde wechseln</button></form>
+{% if j.mode!="direct" %}<form method="post" action="/scans/{{job.id}}/pause">{{fields()}}<button class="plain">Pausieren &amp; Kunde wechseln</button></form>{% endif %}
 </section>
 {% endif %}
