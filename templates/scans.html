@@ -3,8 +3,7 @@
 {% endmacro %}
 {% if job and job.state != 'open' %}
 <section>
-<small>Aktiver Scan · #{{job.id}} · {{job.pages}} Seite(n)</small>
-<h2>{{job.customer}}</h2>
+
 {% if not accepted %}
 {% from "terms.html" import notice,accept %}
 <div data-refresh><p>Bitte den Kunden auf printly.local bestätigen lassen oder die Hinweise hier gemeinsam lesen.</p></div>
@@ -12,12 +11,12 @@
 <form method="post" action="/confirm-scan">{{fields()}}
 {{notice("Scan",job)}}{{accept(true)}}<button>Bestätigung erfassen</button></form></details>
 {% else %}
-<small>Hinweise bestätigt</small>
+
 {% if job.pages %}<a href="/file/{{job.id}}">PDF prüfen ↗</a>{% endif %}
 {% if job.state == "scan" %}
 <form method="post" action="/scans/{{job.id}}/append">{{fields()}}
 <small>Scanner · {{scanner}}</small><input type="hidden" name="scanner" value="{{scanner}}">
-<button name="source" value="device">＋ Seite für {{job.customer}} scannen</button></form>
+<button name="source" value="device">＋ Seite scannen</button></form>
 <details><summary>Mit Handykamera scannen</summary>
 <form method="post" enctype="multipart/form-data" action="/scans/{{job.id}}/append">{{fields()}}
 <label>Seite fotografieren<input type="file" name="file" accept="image/jpeg,image/png" capture="environment" required></label>
@@ -27,7 +26,7 @@
 <input type="file" name="file" accept=".pdf,.jpg,.jpeg,.png" required><button>Zum Scan hinzufügen</button></form></details>
 {% if job.pages %}
 <form method="post" action="/scans/{{job.id}}/release">{{fields()}}
-<h2>PDFs zusammenstellen</h2>
+<details><summary>PDF-Aufteilung ändern</summary>
 {% if job.pages>1 %}
 <div class="pair"><button type="button" class="sub" data-mode="merge">Eine PDF</button>
 <button type="button" class="sub" data-mode="split">Seiten einzeln</button></div>
@@ -40,8 +39,8 @@
 </select></label>
 {% endfor %}</div>
 <p class="plan" aria-live="polite"></p>
-<input type="hidden" name="scan_rate" value="{{rates.scan_first}}:{{rates.scan_next}}">
-<label><input name="approve" type="checkbox" value="yes" required> Seiten und Aufteilung für {{job.customer}} (#{{job.id}}) geprüft</label>
+</details><input type="hidden" name="scan_rate" value="{{rates.scan_first}}:{{rates.scan_next}}">
+<label><input name="approve" type="checkbox" value="yes" required> Seiten und Aufteilung geprüft</label>
 <button>Download freigeben</button></form>
 {% endif %}
 {% else %}
