@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block body %}
-<small>Verwaltung / Hardware</small>
+<a href="/">← Aufträge</a>
 <h1>Geräte</h1>
 {% for message in get_flashed_messages() %}<section role="status">{{message}}</section>{% endfor %}
 <form method="post" action="/devices">{{csrf()}}
@@ -11,7 +11,7 @@
 {% if current and current not in printers %}<option selected value="{{current}}">{{label}} · nicht erkannt</option>{% endif %}
 {% for id,name in printers.items() %}<option value="{{id}}" {% if current==id %}selected{% endif %}>{{name}}{% if id.startswith('usb://') and '?' in id %} · {{id.split('?')[1]}}{% endif %}</option>{% endfor %}
 </select></label>
-<p>CUPS nutzt die Warteschlange des Pi. USB sendet den Auftrag direkt an einen kompatiblen Brother-Drucker.</p>
+<details><summary>Welche Verbindung?</summary><p>CUPS nutzt die Warteschlange des Pi. USB sendet den Auftrag direkt an einen kompatiblen Brother-Drucker.</p></details>
 {% if not printers %}<small>Kein Drucker erkannt. Anschluss und USB-Rechte prüfen.</small>{% endif %}
 </section>
 <section><h2>Scanner</h2>
