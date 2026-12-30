@@ -486,8 +486,6 @@ def join():
             return render_template("join.html",error="Kein aktiver Auftrag. Bitte am Tresen melden."),403
         qr = secrets.compare_digest(job["token"].encode(),code.encode())
         if not qr:
-            if g.online:
-                return render_template("join.html", error="Bitte den aktuellen Auftrags-QR-Code scannen."),403
             if not re.fullmatch(r"[0-9]{4}",code):
                 return render_template("join.html",error="Bitte vier Ziffern eingeben."),403
             attempt = c.execute("SELECT attempts FROM access_attempts WHERE job=?",(job["id"],)).fetchone()

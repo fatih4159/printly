@@ -8,7 +8,7 @@ Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer
 2. Nur den Token aus dem Installationsbefehl als `TUNNEL_TOKEN` in Portainer setzen. Nicht in Git speichern. Bei bestehendem Stack main neu abrufen, Images neu bauen und Stack aktualisieren.
 3. Über Mobilfunk https://printly.cynefa.com öffnen. Einen Testauftrag anlegen und den persönlichen QR mit der Handykamera öffnen. Upload und Scan-Download prüfen. Nach Abschluss darf der QR keinen Zugang mehr gewähren.
 
-Online werden Kundendokumente über Cloudflare übertragen. Datenschutzhinweise vor Einsatz prüfen. Den QR wie ein Passwort behandeln. Im isolierten Kunden-WLAN weiterhin http://printly.local manuell öffnen und den vierstelligen Code eingeben oder den QR innerhalb der Seite einlesen. WLAN und radio bleiben erforderlich.
+Online werden Kundendokumente über Cloudflare übertragen. Datenschutzhinweise vor Einsatz prüfen. Kunden-PIN und QR-Code vertraulich behandeln. Beide funktionieren online und lokal. Nach fünf falschen PIN-Eingaben ist die PIN für diesen Auftrag auf beiden Zugangswegen gesperrt. Der QR-Code bleibt gültig. Im isolierten Kunden-WLAN weiterhin http://printly.local manuell öffnen und den vierstelligen Code eingeben oder den QR innerhalb der Seite einlesen. WLAN und radio bleiben erforderlich.
 
 ## Voraussetzungen
 
