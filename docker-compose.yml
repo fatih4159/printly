@@ -1,4 +1,14 @@
 services:
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    network_mode: host
+    restart: unless-stopped
+    depends_on: [web]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: "${TUNNEL_TOKEN:?Cloudflare Tunnel-Token in Portainer setzen}"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
   web:
     build:
       context: .
@@ -7,6 +17,7 @@ services:
     restart: unless-stopped
     init: true
     environment:
+      PRINTLY_TUNNEL: "1"
       ADMIN_IP: ${ADMIN_IP:-auto}
       ADMIN_INTERFACE: ${ADMIN_INTERFACE:-eth0}
       WIFI_INTERFACE: ${WIFI_INTERFACE:-wlan0}

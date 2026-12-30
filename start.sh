@@ -8,7 +8,9 @@ while sleep 60; do
   python -c 'from app import admin,cleanup
 with admin.app_context(): cleanup()'
 done &
-gunicorn -b 0.0.0.0:8080 --timeout 45 app:guest &
+set -- -b 0.0.0.0:8080
+if [ "${PRINTLY_TUNNEL:-}" = 1 ]; then set -- "$@" -b 127.0.0.1:8081; fi
+gunicorn "$@" --timeout 45 app:guest &
 guest=$!
 gunicorn -b "${ADMIN_IP}:8787" --timeout 120 app:admin &
 admin=$!

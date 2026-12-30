@@ -2,6 +2,14 @@
 
 Mobiler Druckservice für einen Raspberry Pi mit bestehendem CUPS. Ein Portainer-Stack baut beide Images aus diesem Repository. Keine lokale Python-Installation, keine zusätzlichen Skripte auf dem Host.
 
+## Online-Zugang für Kunden
+
+1. In Cloudflare einen eigenen, remote verwalteten Tunnel für diesen Pi anlegen. Published application route für `printly.cynefa.com` auf **HTTP** `127.0.0.1:8081` setzen. Host-Header unverändert lassen, HTTPS am Edge erzwingen und Cache für den Host umgehen. Keine Route zur Verwaltung auf 8787 einrichten.
+2. Nur den Token aus dem Installationsbefehl als `TUNNEL_TOKEN` in Portainer setzen. Nicht in Git speichern. Bei bestehendem Stack main neu abrufen, Images neu bauen und Stack aktualisieren.
+3. Über Mobilfunk https://printly.cynefa.com öffnen. Einen Testauftrag anlegen und den persönlichen QR mit der Handykamera öffnen. Upload und Scan-Download prüfen. Nach Abschluss darf der QR keinen Zugang mehr gewähren.
+
+Online werden Kundendokumente über Cloudflare übertragen. Datenschutzhinweise vor Einsatz prüfen. Den QR wie ein Passwort behandeln. Im isolierten Kunden-WLAN weiterhin http://printly.local manuell öffnen und den vierstelligen Code eingeben oder den QR innerhalb der Seite einlesen. WLAN und radio bleiben erforderlich.
+
 ## Voraussetzungen
 
 - Raspberry Pi OS 64 Bit mit NetworkManager, Docker Standalone und Portainer. Kein Swarm. Für die erste Installation braucht der Pi Internet per LAN.

@@ -1,14 +1,14 @@
 {% extends "base.html" %}
 {% block head %}<script defer src="/static/jsqr/dist/jsQR.js"></script><script defer src="/static/join.js"></script>{% endblock %}
 {% block body %}
-<section><small>Flößer Lädle · Kunden-WLAN</small>
+<section><small>Flößer Lädle · Kundenportal</small>
 <h1>Auftrag öffnen</h1>
-<p>Deinen vierstelligen Kundencode bekommst du am Tresen.</p>
+{% if g.online %}<p>Scanne deinen persönlichen Auftrags-QR-Code am Tresen.</p>{% else %}<p>Deinen vierstelligen Kundencode bekommst du am Tresen.</p>{% endif %}
 <form method="post" action="/join">
-<label>Kundencode<input name="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4" autocomplete="off" placeholder="0000" required></label>
+{% if g.online %}<input type="hidden" name="code">{% else %}<label>Kundencode<input name="code" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" minlength="4" autocomplete="off" placeholder="0000" required></label>{% endif %}
 <p role="status" id="result">{{error or ''}}</p>
-<button>Auftrag öffnen</button></form>
-<label class="capture">Alternativ QR-Code scannen<input type="file" id="photo" accept="image/*" capture="environment"></label>
+{% if not g.online %}<button>Auftrag öffnen</button>{% endif %}</form>
+<label class="capture">QR-Code scannen<input type="file" id="photo" accept="image/*" capture="environment"></label>
 <small>Fotografiere den persönlichen QR-Code am Tresen. Das Foto bleibt auf deinem Gerät.</small>
 </section>
 {% endblock %}

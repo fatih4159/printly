@@ -28,9 +28,9 @@ document.querySelector('#photo').onchange = async event => {
     const data = ctx.getImageData(0,0,canvas.width,canvas.height);
     const qr = jsQR(data.data,data.width,data.height,{inversionAttempts:'dontInvert'});
     const url = new URL(qr.data);
-    if (url.origin !== 'http://printly.local') throw Error();
+    if (!['http://printly.local','https://printly.cynefa.com'].includes(url.origin)) throw Error();
     openOrder(url.hash);
   } catch {
-    result.textContent = 'Auftragscode nicht erkannt. Bitte näher fotografieren oder Code eintippen.';
+    result.textContent = 'Auftragscode nicht erkannt. Bitte näher fotografieren.';
   }
 };

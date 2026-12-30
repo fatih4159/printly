@@ -340,7 +340,8 @@ def qr(i):
     if not job or job["id"] != i:
         abort(404)
     buf = io.BytesIO()
-    qrcode.make(f"http://printly.local/#order={job['token']}").save(buf, format="PNG")
+    origin = "https://printly.cynefa.com" if os.getenv("PRINTLY_TUNNEL") == "1" else "http://printly.local"
+    qrcode.make(f"{origin}/#order={job['token']}").save(buf, format="PNG")
     buf.seek(0)
     return send_file(buf, mimetype="image/png")
 
@@ -455,11 +456,18 @@ def reset(i):
 
 @guest.before_request
 def network():
+    g.online = request.remote_addr == "127.0.0.1"
+    if g.online:
+        if (os.getenv("PRINTLY_TUNNEL") != "1" or request.host.lower() != "printly.cynefa.com"
+                or request.headers.get("X-Forwarded-Proto") != "https"):
+            abort(403)
     job = active()
     cookie = request.cookies.get("printly_order","")
     g.portal_job = job if job and secrets.compare_digest(cookie.encode(), job["token"].encode()) else None
     if job and (not (link/"status").exists() or (link/"status").read_text() != "shared" or time.time()-(link/"status").stat().st_mtime > 6):
         abort(503)
+    if g.online:
+        return
     if ip_address(request.remote_addr) not in ip_network("10.77.0.0/24"):
         abort(403)
     if request.host.lower() not in ("10.77.0.1","printly.local","printly.local."):
@@ -478,6 +486,8 @@ def join():
             return render_template("join.html",error="Kein aktiver Auftrag. Bitte am Tresen melden."),403
         qr = secrets.compare_digest(job["token"].encode(),code.encode())
         if not qr:
+            if g.online:
+                return render_template("join.html", error="Bitte den aktuellen Auftrags-QR-Code scannen."),403
             if not re.fullmatch(r"[0-9]{4}",code):
                 return render_template("join.html",error="Bitte vier Ziffern eingeben."),403
             attempt = c.execute("SELECT attempts FROM access_attempts WHERE job=?",(job["id"],)).fetchone()
@@ -488,7 +498,7 @@ def join():
                     ON CONFLICT(job) DO UPDATE SET attempts=attempts+1""",(job["id"],))
                 return render_template("join.html",error="Dieser Code ist ungültig oder abgelaufen."),403
     response = redirect("/",303)
-    response.set_cookie("printly_order",job["token"],httponly=True,samesite="Strict",
+    response.set_cookie("printly_order",job["token"],secure=g.online,httponly=True,samesite="Strict",
                         max_age=max(1, job["deadline"]-now()))
     return response
 
